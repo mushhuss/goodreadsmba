@@ -17,7 +17,7 @@ from ..transactions import Baskets
 @dataclass
 class FitContext:
     baskets: Baskets
-    catalog: pd.DataFrame   # item_idx-ordered, has n_pos, pop_tier, primary_genre, series_ids
+    catalog: pd.DataFrame   # item_idx-ordered, has n_pos, pop_tier, primary_genre, series_keys
     cfg: dict
     seed: int
 

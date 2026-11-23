@@ -15,7 +15,7 @@ from .base import FitContext, Recommender, top_k
 
 def series_matrix(catalog: pd.DataFrame) -> sp.csr_matrix:
     rows, cols = [], []
-    for idx, ser in zip(catalog.item_idx.to_numpy(), catalog.series_ids):
+    for idx, ser in zip(catalog.item_idx.to_numpy(), catalog.series_keys):
         if ser is not None and len(ser):
             rows.extend([idx] * len(ser)); cols.extend(ser)
     if not cols:

@@ -32,7 +32,7 @@ def build_catalog(cfg: dict, seed: int) -> dict:
     cat["pop_tier"] = np.select([cat.item_idx < max(1, n // 100), cat.item_idx < max(1, n // 5)],
                                 ["head", "torso"], "tail")
     meta = pd.read_parquet(META / "works_meta.parquet",
-                           columns=["work_key", "title", "author_id", "primary_genre", "series_ids", "language_code"])
+                           columns=["work_key", "title", "author_id", "primary_genre", "series_keys", "language_code"])
     cat = cat.merge(meta, on="work_key", how="left")
     cat["primary_genre"] = cat["primary_genre"].fillna("unknown")
     cat.to_parquet(p / f"catalog_s{seed}.parquet", index=False)

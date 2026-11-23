@@ -36,19 +36,31 @@ def run(cfg: dict) -> dict:
         FROM '{bmap}' m LEFT JOIN '{books}' b USING (book_id)
     ) TO '{book2work}' (FORMAT parquet)""")
 
+    # Series IDs in the crawl are NOT canonical: each Harry Potter volume points to a
+    # different series_id record titled "Harry Potter". We therefore identify a series
+    # by its normalised title + the work's author (author guards against title clashes).
+    series = META / "series.parquet"
+    con.execute(f"""CREATE TEMP TABLE book_series AS
+        SELECT b.book_id, list_distinct(list(lower(trim(regexp_replace(s.series_title, '\\s+', ' ', 'g')))
+               || '|' || coalesce(b.author_id::VARCHAR, '?'))) AS series_keys
+        FROM (SELECT book_id, author_id, unnest(series_ids) AS series_id FROM '{books}') b
+        JOIN '{series}' s USING (series_id) GROUP BY 1""")
     gsum = ", ".join(f'sum(g."{g}")::INTEGER AS "{g}"' for g in GENRES)
     out = META / "works_meta.parquet"
     con.execute(f"""COPY (
         WITH ed AS (
             SELECT bw.work_key, b.*
             FROM '{book2work}' bw JOIN '{books}' b USING (book_id)
+        ), ed2 AS (
+            SELECT ed.*, bs.series_keys FROM ed LEFT JOIN book_series bs USING (book_id)
         ), agg AS (
             SELECT work_key, count(*) AS n_editions,
                    list_distinct(flatten(list(series_ids))) AS series_ids,
+                   list_distinct(flatten(list(series_keys))) AS series_keys,
                    arg_max(title_without_series, coalesce(ratings_count, 0)) AS top_title,
                    arg_max(author_id, coalesce(ratings_count, 0)) AS top_author,
                    arg_max(language_code, coalesce(ratings_count, 0)) AS top_lang
-            FROM ed GROUP BY 1
+            FROM ed2 GROUP BY 1
         ), gen AS (
             SELECT bw.work_key, {gsum}
             FROM '{book2work}' bw JOIN '{genres}' g USING (book_id) GROUP BY 1
@@ -58,7 +70,8 @@ def run(cfg: dict) -> dict:
                coalesce(bb.author_id, a.top_author) AS author_id,
                coalesce(bb.language_code, a.top_lang) AS language_code,
                w.original_publication_year AS pub_year,
-               a.series_ids, len(a.series_ids) > 0 AS in_series,
+               a.series_ids, coalesce(a.series_keys, []) AS series_keys,
+               len(a.series_ids) > 0 AS in_series,
                {_primary_genre_sql()} AS primary_genre,
                gen.* EXCLUDE (work_key)
         FROM agg a
@@ -73,6 +86,8 @@ def run(cfg: dict) -> dict:
         "works": q(f"SELECT count(*) FROM '{out}'")[0],
         "works_multi_edition": q(f"SELECT count(*) FROM '{out}' WHERE n_editions > 1")[0],
         "works_in_series": q(f"SELECT count(*) FROM '{out}' WHERE in_series")[0],
+        "distinct_series_ids": q(f"SELECT count(DISTINCT s) FROM (SELECT unnest(series_ids) s FROM '{out}')")[0],
+        "distinct_series_keys": q(f"SELECT count(DISTINCT s) FROM (SELECT unnest(series_keys) s FROM '{out}')")[0],
         "works_unknown_genre": q(f"SELECT count(*) FROM '{out}' WHERE primary_genre = 'unknown'")[0],
         "works_raw_argmax_is_fiction": q(f"""SELECT count(*) FROM '{out}' WHERE "fiction" > 0
             AND "fiction" >= greatest({', '.join(f'"{g}"' for g in SPECIFIC_GENRES)})""")[0],

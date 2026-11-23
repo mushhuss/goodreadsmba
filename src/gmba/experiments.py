@@ -260,7 +260,7 @@ def x3_ranking(lab: Lab) -> pd.DataFrame:
                 rows += lab.run(m, 0, beta=beta, agg=agg, max_ante=ante)
     df = lab.save("x3_ranking", rows)
     best = _best(df)
-    lab.select(beta=float(best.beta), agg=str(best.agg), max_ante=int(best.max_ante))
+    lab.select(beta=float(best["beta"]), agg=str(best["agg"]), max_ante=int(best["max_ante"]))
     fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.6))
     j = 0
     for agg in ("max", "sum"):

@@ -17,7 +17,7 @@ def ctx():
     X = to_X(BASKETS)
     cat = pd.DataFrame({"item_idx": range(5), "n_pos": np.asarray(X.sum(axis=0)).ravel(),
                         "pop_tier": "head", "primary_genre": list("aabbc"),
-                        "series_ids": [[10], [10], [], [], []]})
+                        "series_keys": [["s|1"], ["s|1"], [], [], []]})
     return FitContext(Baskets(X, np.arange(len(BASKETS)), "pos", None), cat, {}, 0)
 
 
