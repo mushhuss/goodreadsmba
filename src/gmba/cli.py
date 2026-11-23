@@ -1,0 +1,82 @@
+"""Command line: python -m gmba [--profile sample|full] <stage> [...]
+
+Stages in order: ingest inspect metadata preprocess split eda x0 x1 x2 x3 x4 x5 interp final bundle
+`all` runs everything up to (not including) `final`.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+
+from .config import load_config
+
+PIPELINE = ["ingest", "metadata", "inspect", "preprocess", "split", "eda",
+            "x0", "x1", "x2", "x3", "x4", "x5", "interp"]
+
+
+def run_stage(cfg: dict, stage: str, lab=None, force: bool = False):
+    from . import catalog, eda, ingest, inspect_data, metadata, preprocess, split
+    from .experiments import EXPERIMENTS, Lab, final_test
+    if stage == "ingest":
+        return ingest.run(cfg)
+    if stage == "inspect":
+        return inspect_data.run(cfg)
+    if stage == "metadata":
+        return metadata.run(cfg)
+    if stage == "preprocess":
+        return preprocess.run(cfg)
+    if stage == "split":
+        rep = {"partition": split.partition_users(cfg)}
+        for s in cfg["seeds"]:
+            rep[f"catalog_s{s}"] = catalog.build_catalog(cfg, s)
+            rep[f"holdouts_s{s}"] = split.build_holdouts(cfg, s)
+        return rep
+    if stage == "eda":
+        return eda.run(cfg)
+    lab = lab or Lab(cfg)
+    if stage in EXPERIMENTS:
+        res = EXPERIMENTS[stage](lab)
+        return res if isinstance(res, dict) else f"{len(res)} rows"
+    if stage == "final":
+        return f"{len(final_test(lab, force))} rows"
+    if stage == "bundle":
+        from .artifacts import build_bundle
+        return str(build_bundle(lab))
+    raise SystemExit(f"unknown stage {stage}")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="gmba")
+    ap.add_argument("--profile", default="full")
+    ap.add_argument("--force", action="store_true")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for s in PIPELINE + ["final", "bundle", "all"]:
+        sub.add_parser(s)
+    r = sub.add_parser("recommend", help="recommend from a Goodreads library export CSV")
+    r.add_argument("export_csv")
+    r.add_argument("-k", type=int, default=10)
+    args = ap.parse_args(argv)
+    cfg = load_config(args.profile)
+    if args.cmd == "recommend":
+        from .artifacts import recommend_from_export
+        for line in recommend_from_export(cfg, args.export_csv, args.k):
+            print(line)
+        return
+    stages = PIPELINE if args.cmd == "all" else [args.cmd]
+    lab = None
+    for st in stages:
+        t0 = time.perf_counter()
+        if st.startswith("x") or st == "interp":
+            from .experiments import Lab
+            lab = lab or Lab(cfg)
+        res = run_stage(cfg, st, lab, args.force)
+        log = {"stage": st, "seconds": round(time.perf_counter() - t0, 1)}
+        print(json.dumps(log), flush=True)
+        (cfg["paths"].runs / "stage_log.jsonl").open("a").write(json.dumps({**log, "time": time.strftime("%F %T")}) + "\n")
+        if isinstance(res, dict):
+            print(json.dumps(res, indent=1, default=str)[:3000])
+
+
+if __name__ == "__main__":
+    main()

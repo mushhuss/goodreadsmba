@@ -1,0 +1,11 @@
+# Development profile: 3 % of users, thresholds scaled to keep behaviour comparable.
+sample_frac: 0.03
+catalog:
+  min_pos_users: 5
+holdout:
+  train_sample_users: 2000
+eval:
+  max_users: 5000
+  bootstrap: 200
+mining:
+  timeout_s: 300

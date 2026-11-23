@@ -1,8 +1,13 @@
-# Goodreads raw datasets
-data/*.json.gz
-data/*.csv
+# Goodreads data (raw, interim, processed): academic-use only, never committed
+data/**
+
+# Pipeline outputs
+runs/
+artifacts/
 
 # Python artifacts
 __pycache__/
+*.egg-info/
 .ipynb_checkpoints/
+.pytest_cache/
 .venv/
