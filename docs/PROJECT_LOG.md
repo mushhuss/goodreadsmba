@@ -14,7 +14,7 @@ This document follows the course's week-by-week rubric. For each step we record:
 > **[F]** = the *full dataset* (876 k users, 228.6 M interactions).
 > The full run is blocked by disk space on the development laptop (see Week 1, §1.4).
 > When it finishes, the [S] tables are regenerated from `docs/results/` by the same code.
-> Figures: `runs/sample/figures/` for [S], `docs/figures/` for [F].
+> Evidence: `docs/results/sample/` + `docs/figures/sample/` for [S]; `docs/results/` + `docs/figures/` for [F].
 
 ---
 
@@ -130,6 +130,13 @@ All EDA below uses **train users of seed 0 only**, so val keeps an honest view f
 | E10 | **Number of items that can be frequent at each support** + matrix density | Which support thresholds are feasible and meaningful? | [S] Basket matrix density 0.036 %. Frequent single books: 387 at 2 %, 921 at 1 %, 2,088 at 0.5 %. | Support grid 2 % → 0.1 % (X1/X2). Below that, the item space and itemset counts explode (X1). |
 | E11 | **Language share** (data-quality check) | Is the catalog multilingual? | [S] 87 % English variants (eng/en-US/en-GB), 6 % missing. | We keep all languages. Language is not used in mining. Noted as a limitation for non-English readers. |
 
+Figures ([S]): [ratings](figures/sample/eda_rating_distribution.png) ·
+[basket sizes](figures/sample/eda_basket_size_ccdf.png) · [popularity Lorenz](figures/sample/eda_popularity_lorenz.png) ·
+[catalog threshold](figures/sample/eda_catalog_threshold.png) · [genres](figures/sample/eda_genre_share.png) ·
+[genres per reader](figures/sample/eda_genres_per_user.png) · [user mean rating](figures/sample/eda_user_mean_rating.png)
+
+![Basket sizes](figures/sample/eda_basket_size_ccdf.png)
+
 ### 2.2 Baseline models (rubric: "random → single best feature → version 1")
 
 Recommenders are scored on the same sealed observed/hidden split. **Recall@10** = hits / min(10, |hidden|). "Train" = 2,000 [S] train users with 20 % of their liked books hidden, but those users' *full* baskets were used in mining. It's the analogue of training error. "Val" = unseen validation users. Mean ± sd over the **3 train/val splits**.
@@ -150,6 +157,8 @@ Recommenders are scored on the same sealed observed/hidden split. **Recall@10** 
 | R2 Co-occurrence (sum) | 0.187 | 0.147 ± 0.007 | 0.106 | 0.524 | 1.4 % |
 | **V1 Rules (conf, 1-book)** | 0.260 | **0.246 ± 0.007** | **0.192** | **0.660** | 2.1 % |
 
+![Baselines](figures/sample/x0_baselines.png)
+
 **Interpretation**
 - Random is ~0: with ~39 k candidate works, guessing is hopeless. Any signal is real signal.
 - Popularity is 200× random, confirming E3. But it recommends the same ~35 books to everyone (0.09 % coverage).
@@ -168,11 +177,13 @@ Recommenders are scored on the same sealed observed/hidden split. **Recall@10** 
 | Mined B-pos train baskets with **Apriori, FP-Growth and Eclat** (Borgelt's C implementations in `pyfim`) over support ∈ {2, 1, 0.5, 0.25, 0.1 %} × max itemset size ∈ {2, 3} × basket cap {off, P99}, plus a scaling curve over 10/25/50/100 % of baskets. Each run is in a **fresh subprocess**, so wall time and peak RSS belong to that algorithm alone. Any run over 15 min is a recorded failure and lower supports are skipped. | The rubric asks for an *experimentally justified* algorithm, not one that merely runs. | mlxtend (pure Python, needs a dense one-hot table: 15 k × 39 k booleans is fine, 525 k × 50 k isn't); Spark MLlib FP-Growth (cluster-oriented). | `x1_feasibility.csv`, `x1_runtime.png`, `x1_memory.png`, `x1_scaling.png` |
 | **Correctness check**: every (algorithm, setting) is fingerprinted and compared with FP-Growth. Unit tests compare all three with a brute-force counter, and pair counts with XᵀX. | Apriori, FP-Growth and Eclat are *exact* algorithms. At the same thresholds they must return identical itemsets, so if they don't, there's a bug. It also means **comparing them as different recommenders would be meaningless**: same itemsets → same rules → same recommendations. They differ only in cost. | n/a | [S] **all 72 runs identical to FP-Growth** (`identical_to_fpgrowth = True`); `tests/test_core.py` |
 
+![Runtime](figures/sample/x1_runtime.png)
+
 [S] findings:
 - Itemset counts explode as support falls. At max size 3: 8.0 k itemsets (2 %) → 42 k (1 %) → 218 k (0.5 %) → 1.0 M (0.25 %) → **7.2 M (0.1 %)**. Peak memory grows from ~0.17 GB to ~1.4–1.8 GB.
-- **At this scale FP-Growth was *not* the fastest.** At 0.1 % / size 3: Eclat 8.1 s, Apriori 9.5 s, FP-Growth 16.2 s. Peak RSS was Apriori 1.84 GB, Eclat 1.39 GB, FP-Growth 1.37 GB. Textbooks present FP-Growth as the fix for Apriori's candidate explosion, but Borgelt's Apriori uses a prefix tree with item reordering, and with a small item universe and short itemsets (≤ 3) its candidate sets stay manageable. FP-Growth's advantage needs long patterns, which we deliberately cut off. *(Re-check on [F].)*
+- **At this scale FP-Growth was *not* the fastest.** At 0.1 % / size 3 (committed run): Eclat 6.2 s, Apriori 6.8 s, FP-Growth 9.7 s. Peak RSS was Apriori 1.84 GB, FP-Growth 1.80 GB, Eclat 1.46 GB. An earlier identical run gave 8.1 / 9.5 / 16.2 s, so wall times vary ±30 % run to run on a laptop, but the *ordering* held in both runs. Textbooks present FP-Growth as the fix for Apriori's candidate explosion, but Borgelt's Apriori uses a prefix tree with item reordering, and with a small item universe and short itemsets (≤ 3) its candidate sets stay manageable. FP-Growth's advantage needs long patterns, which we deliberately cut off. Eclat's vertical tid-lists are the most memory-efficient here. *(Re-check on [F].)*
 - Limiting to **itemsets of ≤ 3 books** (antecedents of ≤ 2) is what keeps mining feasible. Size-2 mining at 0.1 % takes ~1 s.
-- The basket cap removes 25 % of itemsets at 0.1 % (7.2 M → 5.4 M) and cuts Apriori time 36 %.
+- The basket cap removes 24 % of itemsets at 0.1 % (7.2 M → 5.4 M) and cuts mining time ~20 % for every algorithm.
 
 ### X2: Minimum support: accuracy vs coverage vs overfitting *[quality + efficiency]*
 
@@ -189,13 +200,125 @@ AR = rules with ≤ 2-book antecedents, ranked by confidence (max), evaluated wi
 | 0.1 % | 19.8 M | **0.355** | 0.278 | 99.2 % | 7.3 % |
 | 0.1 % + **P99 cap** | 14.8 M | 0.345 | **0.286** | 99.2 % | 6.8 % |
 
+![Support sweep](figures/sample/x2_support.png)
+
 **Interpretation**
 - Lower support gives more rules, more users served (availability 90 % → 99 %) and more books reachable (coverage 0.3 % → 7 %). Val recall rises until 0.25 %.
 - **Overfitting appears below 0.25 %.** Train recall keeps climbing (0.30 → 0.36) while val recall plateaus (0.279 → 0.278). Itemsets supported by only ~15 baskets [S] partly describe *those specific users*. This is the train/val gap the rubric asks us to track. It explains why "mine at the lowest support you can afford" is wrong.
 - **The P99 basket cap helps exactly where overfitting starts**: at 0.1 % it raises val recall (0.278 → 0.286) while *lowering* train recall. It acts as regularisation. It stops a few hundred power readers (52 % of all pairs, E2) from manufacturing rules.
 - Selected by the pre-declared rule (best val Recall@10 with backfill): **support 0.1 % with cap** [S].
 
-<!-- X3_X5_PLACEHOLDER -->
+### X3: How to rank: confidence vs lift, max vs sum, 1- vs 2-book antecedents *[quality + interpretability]*
+
+**Design idea (our improvement on the textbook "confidence or lift?" question).** We score a fired rule as `confidence × P(c)^(−β)`.
+- β = 0 is **confidence**.
+- β = 1 is **lift**, up to a constant, since lift = confidence / P(c).
+- Values in between are partial popularity penalties.
+
+That turns a binary choice into a tunable hyper-parameter with one clear meaning: *how much to discount popular consequents*. Aggregation over a user's fired rules is either **max** (the single strongest rule; also the most explainable) or **sum** (evidence accumulates).
+
+[S] validation, support 0.1 % + cap, with backfill (`x3_ranking.csv`, `x3_ranking.png`):
+
+| ranking | antecedents | Recall@10 | NDCG@10 | coverage | popularity pct of recs | torso recall | tail recall |
+|---|---|---|---|---|---|---|---|
+| **confidence (β=0), max** | **1 book** | **0.300** | **0.317** | 8.0 % | 98.2 | 0.140 | 0.007 |
+| confidence, max | ≤ 2 books | 0.286 | 0.289 | 6.8 % | 98.7 | 0.121 | 0.003 |
+| confidence, sum | 1 book | 0.150 | 0.160 | 1.6 % | 99.8 | 0.010 | 0.000 |
+| β = 0.5, sum | ≤ 2 books | 0.250 | 0.266 | 6.8 % | 98.8 | 0.078 | 0.002 |
+| β = 0.5, max | 1 book | 0.184 | 0.180 | 14.8 % | 92.4 | 0.159 | 0.021 |
+| **lift (β=1), max** | 1 book | 0.121 | 0.121 | **15.5 %** | **89.2** | 0.115 | **0.025** |
+
+![Ranking](figures/sample/x3_ranking.png)
+
+**Why these results happen**
+1. **Confidence beats lift on accuracy, and lift beats confidence on novelty.** Lift divides by P(c), so it promotes rare consequents that a specific antecedent strongly predicts. Those are good discoveries (tail recall 4× higher, coverage 2× higher), but rare books are rarely in anyone's hidden set. The hold-out metric therefore punishes them. This is the classic accuracy/novelty trade-off, made measurable by β.
+2. **Max beats sum at β = 0.** Summing confidences over a reader's 50–700 books rewards consequents that are *moderately* likely given *many* books, and those are the generally popular books. Sum-of-confidence drifts back toward the popularity baseline (popularity percentile 99.8, coverage 1.6 %). It's also why the R2 co-occurrence baseline (a sum) lost to V1 (a max) in Week 2. With sum, a moderate popularity penalty (β = 0.5) recovers most of the loss, because the two effects cancel.
+3. **2-book antecedents slightly *hurt* (0.300 → 0.286), contrary to the initial plan's expectation.** A 2-book antecedent's support is much smaller than either book's alone. Its confidence is therefore estimated from fewer baskets and is noisier, and noise is biased *upward* among the rules that survive a confidence ranking (winner's curse). With max-aggregation, these over-confident pair rules displace better-estimated single-book rules. They rarely add *new* information: most readers who liked {A, B} already fire A→c and B→c. Practical bonus: 1-book antecedents only need *pairs* to be mined, which is far cheaper (X1).
+4. **Selected:** β = 0, max, 1-book antecedents [S]. We keep the β curve as the knob a product would use to trade accuracy for discovery.
+
+### X4: What counts as a basket? *[quality + interpretability; data transformation / normalisation]*
+
+All variants are evaluated against the **same** target: hidden books the user rated ≥ 4. Only the *training transactions* change. Settings are those selected in X2/X3.
+
+[S] (`x4_baskets.csv`, `x4_baskets.png`), validation, with backfill:
+
+| basket = … | baskets | mean size | rules | Recall@10 | coverage | tail recall |
+|---|---|---|---|---|---|---|
+| **all read books** (B-read) | 14,769 | 96.3 | 1.70 M | **0.310** | **9.6 %** | **0.022** |
+| rated ≥ 4 (B-pos, default) | 14,316 | 67.5 | 0.61 M | 0.300 | 8.0 % | 0.007 |
+| rated ≥ 4 and ≥ user's mean (B-rel) | 14,288 | 54.6 | 0.37 M | 0.292 | 6.8 % | 0.002 |
+| 5 stars only (B-5) | 13,862 | 34.1 | 0.11 M | 0.272 | 4.8 % | 0.000 |
+
+- **Paired bootstrap, B-read − B-pos:** +0.0098 Recall@10, 95 % CI [+0.006, +0.013], 1,000 resamples over the same 4,251 users. The gain is small but real.
+- **Why stricter baskets lose:** every filter (≥ 4, 5★, above-own-mean) shrinks baskets. Pair support falls roughly with the *square* of basket size, so fewer pairs clear min-support. B-5 halves the basket and loses 80 % of the rules. Precision of the signal matters less here than the amount of co-occurrence evidence.
+- **Why "all read" helps even though the target is "liked":** *what people read together* is strong evidence of *what they'll like together*. Readers rarely finish a book wildly outside their taste, and a 3★ read still shows the book belongs to the reader's "world". It also adds unrated reads (6.5 % of reads, E1).
+- **Normalisation result (B-rel):** centring on each user's own scale did not help (0.292 < 0.300). It removes books from generous raters' baskets, and the evidence loss outweighs the de-biasing. We report this as a negative result.
+- **Cost we noticed and fixed:** B-read with itemsets of ≤ 3 books produced 82 M rules and 9.7 GB peak RAM even on the sample. Since X3 chose 1-book antecedents, the selected configuration mines **pairs only** (identical rules), giving 1.7 M rules.
+- **Selected:** B-read [S]. (Re-check on [F], where B-read's larger baskets also raise mining cost.)
+
+### X5: Series, diversity and the hybrid "ensemble" *[interpretability + quality]*
+
+[S] validation, with backfill (`x5_series_diversity_hybrid.csv`, `x5_series.png`):
+
+| model | Recall@10 | same-series recs | cross-genre recs | genres per top-10 | coverage |
+|---|---|---|---|---|---|
+| **AR best** (B-read, conf, max, 1-book) | **0.310** | **50.8 %** | 8.9 % | 3.2 | 9.6 % |
+| AR best + series filter | 0.108 | 0 % | 12.7 % | 3.8 | 3.6 % |
+| AR best + genre MMR (λ = 0.7) | 0.262 | 34.9 % | 18.5 % | **5.8** | 8.3 % |
+| AR best + genre MMR (λ = 0.5) | 0.254 | 33.6 % | 19.4 % | 5.8 | 8.2 % |
+| R2 co-occurrence | 0.149 | 23.0 % | 12.8 % | 3.2 | 1.5 % |
+| R2 + series filter | 0.074 | 0 % | 15.2 % | 3.5 | 1.3 % |
+| R1 popularity | 0.091 | 18.5 % | 18.4 % | 3.2 | 0.09 % |
+| R1 + series filter | 0.041 | 0 % | 20.6 % | 3.5 | 0.10 % |
+
+![Series](figures/sample/x5_series.png)
+
+**Series ("obvious" recommendations)**
+- **Half of the rule-based top-10 lists are books in a series the reader is already reading.** These are mostly the next or previous volume.
+- They're *correct*: removing them cuts Recall@10 by **65 %** (0.310 → 0.108). Even popularity loses 55 % from the filter, because sequels of popular series are what readers rate.
+- **Interpretation:** a large part of what association rules "discover" on Goodreads is series structure that a reader already knows. Rule-level analysis agrees. Only 2.5 % of all mined rules are series-internal, but **89 % of the 1,000 highest-confidence rules are**. A rule like *"Private #4 → Private #3, confidence 1.00"* is the strongest possible rule and the least useful.
+- **Product decision rather than accuracy decision:** offline metrics reward sequels. A real app should *show* the series filter's list (non-obvious discoveries) next to, or instead of, sequels. We report both, and the bundle exposes the filter.
+
+**Diversity (genre MMR)**
+- Greedy re-ranking that multiplies a candidate's score by λ for every already-chosen book of the same genre gives **5.8 genres per list (from 3.2)** and doubles the cross-genre share (8.9 % → 18.5 %), for a 15 % loss in Recall@10 (λ = 0.7).
+- Accuracy and diversity trade off smoothly. λ is a product knob, not something offline recall can choose.
+
+**Hybrid "ensemble"** (rubric: more advanced methods, ensembles)
+- Grid: AR + w_c·co-occurrence + w_p·popularity, scores max-normalised.
+- **Every non-zero weight lowered validation recall.** For example, +0.1 popularity gave 0.301 and +0.5 co-occurrence gave 0.253.
+- The rule recommender already has 99.7 % availability, so the components can only *displace* good rule-based picks with weaker, more popular ones.
+- **Selected weights: (0, 0)**, so the "hybrid" is the AR model. Popularity remains only as backfill for the 0.3 % of users with fewer than 10 rule recommendations.
+
+**Robustness over splits:** AR best, validation Recall@10 = 0.310 / 0.293 / 0.303 on seeds 0/1/2 (mean 0.302 ± 0.009). Every improvement above is larger than this split-to-split variation, except the B-read vs B-pos gap, which is why we bootstrapped it.
+
+### Interpretability: what the rules actually say *[interpretability]*
+
+[S] selected rule set: 1.70 M rules, median lift 4.6 (`rules_top.md`, `rules_genre_flow.png`, `interpretability.json`).
+
+- **The highest-confidence and highest-lift rules are almost all series-internal.** Examples: *"Juxtaposition (Apprentice Adept #3) → Blue Adept (#2)", conf 1.00, lift 509*; *"The Fall (Cherub #7) → The Sleepwalker (Cherub #9)", lift 923*. Lift peaks at rules whose items sit near minimum support. A tiny, committed readership reads *every* volume, and lift ≈ 1/P(c) is huge for rare items. This is why ranking by lift (X3) promotes niche books.
+- **Excluding series, the strongest cross-genre rules reveal reading *communities*, not genres.**
+  - Romanian school-curriculum classics: *Ion → Moara cu Noroc*, *Baltagul → Pădurea spânzuraţilor*, conf 0.65–0.88, lift > 500.
+  - Filipino authors (Bob Ong's *Macarthur → Alamat ng Gubat*).
+  - These are national reading lists and language communities that genre labels can't capture. That's exactly the kind of non-obvious structure market basket analysis is for.
+![Genre flow](figures/sample/rules_genre_flow.png)
+
+- **58 % of all rules cross a primary-genre boundary.** The genre-flow heatmap shows fantasy as a "hub" consequent from every genre, and romance as the most self-contained genre (≈ 60 % of romance rules lead to romance). This confirms E7: mining genres jointly (not partitioned) keeps the cross-genre rules readers actually exhibit.
+- **But cross-genre *recommendations* are rare** (8.9 % of AR top-10s). Confidence ranking favours the strong within-genre and within-series rules. Diversity therefore has to be added deliberately (MMR), which is evidence that "discovering cross-genre relationships" and "maximising recall" are different objectives.
+
+---
+
+### Summary of Weeks 3–4 [S]
+
+| Step | Validation Recall@10 |
+|---|---|
+| Popularity (baseline 2) | 0.089 |
+| V1 rules: 1-book, confidence, support 0.5 % (baseline 3) | 0.246 |
+| + support 0.1 % with P99 basket cap (X2) | 0.286 (≤ 2-book antecedents) |
+| + 1-book antecedents, max-confidence ranking (X3) | 0.300 |
+| + all-read baskets (X4) | **0.310** |
+| (series filter / genre MMR / hybrid: product trade-offs, not gains, X5) | 0.108 / 0.262 / 0.310 |
+
+**Answer to the central question:** association rules beat global popularity by **≈ 3.4×** in Recall@10 on held-out users. Both the margin and the explanations are real. But roughly half of that advantage comes from series structure (sequels), and the rules lean heavily on popular books (98th popularity percentile). Popularity is a weak baseline here because Goodreads readers' tastes are highly *specific*: series, communities, curricula. That's exactly what co-occurrence captures and global counts can't.
 
 ---
 
@@ -217,7 +340,16 @@ AR = rules with ≤ 2-book antecedents, ranked by confidence (max), evaluated wi
 
 `python -m gmba bundle` saves the selected rules, catalog, book→work map and co-occurrence neighbours to `artifacts/full/model_v1/` (no re-mining needed). `python -m gmba recommend <goodreads_export.csv>`:
 - maps the export's `Book Id` to works, takes books rated ≥ 4 as the basket, and returns 10 books;
-- explains each one: *"Readers who enjoyed “A” and “B” also enjoyed this (41 % of them, 3.2× the usual rate)"*, or says it's a popularity fallback when no rule fired.
+- explains each one: *"Readers who enjoyed “A” and “B” also enjoyed this (41 % of them, 3.2× the usual rate)"*, or says it's a popularity fallback when no rule fired;
+- with `--no-sequels`, hides books from series the user already reads.
+
+[S] example: a hand-made export with *Harry Potter #1* (5★), *The Hunger Games* (5★), *The Hobbit* (4★), *To Kill a Mockingbird* (5★), *1984* (4★) and *Twilight* (2★, so not a basket item but excluded from recommendations):
+
+| default | `--no-sequels` |
+|---|---|
+| Catching Fire, HP #3, HP #2, Mockingjay, HP #4, HP #5, The Fellowship of the Ring, HP #7, HP #6, Animal Farm | Animal Farm, The Great Gatsby, Divergent, The Catcher in the Rye, The Fault in Our Stars, Pride and Prejudice, Lord of the Flies, A Game of Thrones, Romeo and Juliet, The Lion, the Witch and the Wardrobe |
+
+Each line comes with its rule, e.g. *"Readers who enjoyed “1984” also enjoyed this (54 % of them, 3.0× the usual rate)"*. The left column is X5's series finding in one picture: 8 of 10 default picks are sequels. The right column is the classroom-canon and YA communities the rules encode. (*Animal Farm* is labelled "fantasy" by crowd shelves, an example of the genre-label noise noted in Limitations.)
 
 ---
 
@@ -232,7 +364,12 @@ The project started from an AI-generated plan. These are the places where lookin
 | Primary genre = argmax of genre votes. | `fiction` wins the argmax for 211 k works because it's an umbrella shelf. | Most-voted *specific* genre; `fiction` only as a last resort (C6). |
 | FP-Growth will be the fastest algorithm. | [S] With itemsets capped at 3 books, Borgelt's Apriori and Eclat matched or beat FP-Growth (X1). | Report it as a finding. FP-Growth's advantage needs long patterns, which our design deliberately excludes. |
 | Lower support ⇒ more rules ⇒ better. | [S] Val recall plateaus below 0.25 % while train recall keeps rising (X2). | Track train-vs-val. The basket cap acts as regularisation at low support. |
-| 2-book antecedents should beat 1-book ones (more context). | See X3. | See X3. |
+| 2-book antecedents should beat 1-book ones (more context). | [S] They slightly *lower* Recall@10 (0.300 → 0.286): confidences estimated from small pair supports are noisy and inflated (X3). | Use 1-book antecedents, so only itemsets of ≤ 2 books need mining. The rules are identical and the memory far lower (sample: 82 M → pair-only rules for the B-read basket). |
+| Comparing "confidence vs lift" as a binary choice. | Lift = confidence / P(c), so the two are ends of one scale. | Introduced β (popularity penalty) as a hyper-parameter and showed the accuracy ↔ novelty curve (X3). |
+| Baskets should hold only *liked* books (≥ 4★), and 5★ / user-normalised baskets should be cleaner. | [S] More co-occurrence evidence beats a cleaner signal: all-read baskets are best (+0.010, CI [0.006, 0.013]), and 5★ and user-normalised baskets are worse (X4). | Mine all-read baskets, evaluate on liked books. |
+| An ensemble (rules + co-occurrence + popularity) should beat any single model. | [S] Every non-zero ensemble weight lowered recall (X5). Rules already serve 99.7 % of users, so the extra components only displace good picks. | Keep pure rules; popularity only as backfill. |
+| Series filtering is a minor clean-up. | [S] Half of all rule recommendations are same-series, and they carry 65 % of the hits (X5). | Treat series as a headline finding and expose the filter as a product option, not a default. |
+| Sum of evidence over all fired rules is the natural recommender score. | [S] Summing confidences over large baskets drifts back to popularity (coverage 1.6 %, Recall 0.150 vs 0.300 for max). | Max aggregation (one rule, one explanation). |
 
 ## Team contributions and our own brainstorming
 

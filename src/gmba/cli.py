@@ -56,11 +56,12 @@ def main(argv=None):
     r = sub.add_parser("recommend", help="recommend from a Goodreads library export CSV")
     r.add_argument("export_csv")
     r.add_argument("-k", type=int, default=10)
+    r.add_argument("--no-sequels", action="store_true", help="hide books from series you already read")
     args = ap.parse_args(argv)
     cfg = load_config(args.profile)
     if args.cmd == "recommend":
         from .artifacts import recommend_from_export
-        for line in recommend_from_export(cfg, args.export_csv, args.k):
+        for line in recommend_from_export(cfg, args.export_csv, args.k, args.no_sequels):
             print(line)
         return
     stages = PIPELINE if args.cmd == "all" else [args.cmd]

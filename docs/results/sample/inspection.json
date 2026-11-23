@@ -1,0 +1,25 @@
+{
+  "rows": 6782439,
+  "users": 26316,
+  "books": 880026,
+  "null_cells": 0,
+  "rating_out_of_range": 0,
+  "is_read_not_binary": 0,
+  "rated_but_not_read": 0,
+  "reviewed_but_not_read": 6218,
+  "duplicate_user_book_pairs": 0,
+  "status_counts": {
+    "is_read=0_rating=0": 3387042,
+    "is_read=1_rating=0": 222739,
+    "is_read=1_rating=1": 70457,
+    "is_read=1_rating=2": 185996,
+    "is_read=1_rating=3": 701146,
+    "is_read=1_rating=4": 1140624,
+    "is_read=1_rating=5": 1074435
+  },
+  "interaction_books_missing_from_map": 0,
+  "mapped_books_missing_metadata": 0,
+  "books_missing_work_id": 524,
+  "books_duplicate_book_id": 0,
+  "map_duplicate_csv_ids": 0
+}

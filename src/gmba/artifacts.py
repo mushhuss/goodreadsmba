@@ -20,7 +20,7 @@ import scipy.sparse as sp
 from .config import META
 from .recommend.baselines import PopularityRec
 from .recommend.cooccur import CooccurRec
-from .recommend.rerank import Hybrid
+from .recommend.rerank import Hybrid, series_matrix
 from .recommend.rules_rec import RulesRec
 
 
@@ -61,18 +61,24 @@ class BookRecommender:
         self.model = Hybrid([(self.ar, 1.0), (co, self.cfg.get("w_cooccur", 0)), (pop, self.cfg.get("w_pop", 0))])
         self.model.n_items = len(self.catalog)
         self.pop = pop
+        self.Z = series_matrix(self.catalog)
 
-    def recommend(self, history: list[tuple[int, int]], k: int = 10, min_rating: int = 4) -> list[dict]:
+    def recommend(self, history: list[tuple[int, int]], k: int = 10, min_rating: int = 4,
+                  no_sequels: bool = False) -> list[dict]:
         liked = sorted({self.book2item[b] for b, r in history if r >= min_rating and b in self.book2item})
         read = sorted({self.book2item[b] for b, _ in history if b in self.book2item})
         obs = np.array(liked, dtype=np.int32)
         s = self.model.scores(obs) if len(obs) else np.zeros(len(self.catalog))
-        s[np.array(read, dtype=np.int32)] = 0
+        read = np.array(read, dtype=np.int32)
+        s[read] = 0
+        if no_sequels and len(read):        # drop books in a series the user already reads
+            s[(self.Z @ np.asarray(self.Z[read].sum(axis=0)).ravel()) > 0] = 0
         order = [int(i) for i in np.argsort(-s, kind="stable")[:k] if s[i] > 0]
         for i in self.pop.scores(obs).argsort()[::-1]:       # popularity backfill
             if len(order) >= k:
                 break
-            if i not in order and i not in read:
+            if i not in order and i not in read and not (no_sequels and len(read) and
+                    (self.Z[i] @ np.asarray(self.Z[read].sum(axis=0)).ravel()).any()):
                 order.append(int(i))
         titles = self.catalog.title.fillna("?").to_numpy()
         out = []
@@ -80,7 +86,8 @@ class BookRecommender:
             ex = self.ar.explain(obs, i)
             if len(ex):
                 r = ex.iloc[0]
-                ante = titles[r.ante1] + (f"” and “{titles[r.ante2]}" if r.ante2 >= 0 else "")
+                a1, a2 = int(r.ante1), int(r.ante2)
+                ante = titles[a1] + (f"” and “{titles[a2]}" if a2 >= 0 else "")
                 why = (f"Readers who enjoyed “{ante}” also enjoyed this "
                        f"({r.confidence:.0%} of them, {r.lift:.1f}× the usual rate)")
             elif s[i] > 0:
@@ -91,13 +98,13 @@ class BookRecommender:
         return out, len(liked), len(history)
 
 
-def recommend_from_export(cfg: dict, export_csv: str, k: int = 10) -> list[str]:
+def recommend_from_export(cfg: dict, export_csv: str, k: int = 10, no_sequels: bool = False) -> list[str]:
     """Goodreads 'Export Library' CSV -> printable recommendations."""
     df = pd.read_csv(export_csv)
     df = df[df.get("Exclusive Shelf", "read").fillna("read") == "read"] if "Exclusive Shelf" in df else df
     hist = list(zip(df["Book Id"].astype(int), df["My Rating"].fillna(0).astype(int)))
     rec = BookRecommender(cfg["paths"].artifacts / "model_v1")
-    recs, n_liked, n_hist = rec.recommend(hist, k)
+    recs, n_liked, n_hist = rec.recommend(hist, k, no_sequels=no_sequels)
     lines = [f"{n_hist} read books in export, {n_liked} rated ≥4 and in the model catalog.", ""]
     for n, r in enumerate(recs, 1):
         lines.append(f"{n:2d}. {r['title']}  [{r['genre']}]\n    {r['why']}")

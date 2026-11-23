@@ -1,0 +1,111 @@
+{
+  "rating_share": {
+    "0": 0.0649,
+    "1": 0.0212,
+    "2": 0.0552,
+    "3": 0.2062,
+    "4": 0.3366,
+    "5": 0.316
+  },
+  "basket_size": {
+    "users_with_positive": 14601,
+    "mean": 90.05047599479488,
+    "p50": 41.0,
+    "p90": 212.0,
+    "p99": 733.0,
+    "p999": 1522.9999999999854,
+    "max": 7221,
+    "share_of_pairs_from_top1pct_users": 0.5158238492071833,
+    "share_of_items_from_top1pct_users": 0.12946418045872193
+  },
+  "popularity": {
+    "works_with_positive": 248587,
+    "gini": 0.7323829830895653,
+    "share_top1pct_works": 0.3971906570217983,
+    "share_top10pct_works": 0.6995619956085477,
+    "works_with_1_positive": 0.5716630394992498
+  },
+  "catalog_sensitivity": [
+    {
+      "m": 2,
+      "catalog_size": 106479,
+      "positive_share": 0.8919188608083041
+    },
+    {
+      "m": 5,
+      "catalog_size": 38744,
+      "positive_share": 0.7595143695710538
+    },
+    {
+      "m": 10,
+      "catalog_size": 18619,
+      "positive_share": 0.6607987210484725
+    },
+    {
+      "m": 20,
+      "catalog_size": 9031,
+      "positive_share": 0.5636855647168791
+    },
+    {
+      "m": 50,
+      "catalog_size": 3344,
+      "positive_share": 0.4337209381918686
+    },
+    {
+      "m": 100,
+      "catalog_size": 1470,
+      "positive_share": 0.3365446556847403
+    },
+    {
+      "m": 200,
+      "catalog_size": 641,
+      "positive_share": 0.25038807386827316
+    },
+    {
+      "m": 500,
+      "catalog_size": 185,
+      "positive_share": 0.14669230248542203
+    }
+  ],
+  "editions": {
+    "read_interactions_on_multi_edition_works": 0.8819047477236687,
+    "median_editions_weighted": 11.0
+  },
+  "genre_share_of_positives": {
+    "unknown": 0.009,
+    "fiction": 0.0111,
+    "poetry": 0.0136,
+    "comics, graphic": 0.0432,
+    "children": 0.0567,
+    "young-adult": 0.0845,
+    "non-fiction": 0.0944,
+    "mystery, thriller, crime": 0.1151,
+    "history, historical fiction, biography": 0.1237,
+    "romance": 0.1651,
+    "fantasy, paranormal": 0.2835
+  },
+  "series_share_of_positives": 0.5662220200832505,
+  "language_share_of_positives": {
+    "eng": 0.705,
+    "en-US": 0.1442,
+    "missing": 0.0632,
+    "en-GB": 0.0295,
+    "ara": 0.0113,
+    "spa": 0.007
+  },
+  "genres_per_user_10plus": {
+    "median": 7.0,
+    "share_ge_3": 0.9624742268041238
+  },
+  "user_mean_rating_10plus": {
+    "median": 4.054945054945055,
+    "share_mean_ge_4_5": 0.17561014389061133,
+    "share_mean_le_3_5": 0.10740122426266
+  },
+  "frequent_items_by_support": {
+    "0.02": 387,
+    "0.01": 921,
+    "0.005": 2088
+  },
+  "density_pos_baskets": 0.0003622493372332217
+}

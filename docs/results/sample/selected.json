@@ -1,0 +1,10 @@
+{
+  "support": 0.001,
+  "cap": true,
+  "beta": 0.0,
+  "agg": "max",
+  "max_ante": 1,
+  "w_cooccur": 0.0,
+  "w_pop": 0.0,
+  "variant": "read"
+}

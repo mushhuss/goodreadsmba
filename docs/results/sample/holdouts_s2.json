@@ -1,0 +1,15 @@
+{
+  "val": {
+    "eligible_users": 4319,
+    "candidate_users": 4792,
+    "hidden_items": 66053,
+    "observed_items": 264052
+  },
+  "trainsample": {
+    "eligible_users": 1784,
+    "candidate_users": 2000,
+    "hidden_items": 27666,
+    "observed_items": 110811
+  },
+  "val_positive_share_in_catalog": 0.7207822875337615
+}

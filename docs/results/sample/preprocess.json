@@ -1,0 +1,12 @@
+{
+  "raw_rows": 6782439,
+  "user_work_pairs_all": 6733078,
+  "user_work_rows_read_or_rated": 3376612,
+  "shelved_only_pairs_dropped": 3356466,
+  "pairs_merged_from_multiple_editions": 35448,
+  "rating_conflicts": 4617,
+  "read_unrated": 220045,
+  "positives_rating_ge_4": 2203238,
+  "users": 25150,
+  "works": 429503
+}

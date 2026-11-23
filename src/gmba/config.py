@@ -58,12 +58,12 @@ class Paths:
 
     @property
     def reports(self) -> Path:
-        # committed evidence for the full profile, scratch for the sample profile
-        return ROOT / "docs" / "results" if self.profile == "full" else self.runs / "results"
+        # committed evidence: docs/results (full) and docs/results/sample
+        return ROOT / "docs" / "results" if self.profile == "full" else ROOT / "docs" / "results" / self.profile
 
     @property
     def figures(self) -> Path:
-        return ROOT / "docs" / "figures" if self.profile == "full" else self.runs / "figures"
+        return ROOT / "docs" / "figures" if self.profile == "full" else ROOT / "docs" / "figures" / self.profile
 
     @property
     def artifacts(self) -> Path:

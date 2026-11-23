@@ -278,8 +278,14 @@ def x3_ranking(lab: Lab) -> pd.DataFrame:
     return df
 
 
-def _ar(lab: Lab, sel: dict, c: FitContext, variant: str | None = None) -> RulesRec:
-    rules = lab.rules(0, variant=variant or sel.get("variant", "pos"), cap=sel["cap"], s=sel["support"])
+def _zmax(sel: dict) -> int:
+    # X3 chooses the antecedent size; a 1-book antecedent only needs pairs, which yields
+    # identical rules at a fraction of the memory of mining triples.
+    return int(sel.get("max_ante", 2)) + 1
+
+
+def _ar(lab: Lab, sel: dict, c: FitContext, variant: str | None = None, seed: int = 0) -> RulesRec:
+    rules = lab.rules(seed, variant=variant or sel.get("variant", "pos"), cap=sel["cap"], s=sel["support"], zmax=_zmax(sel))
     return RulesRec(rules, beta=sel["beta"], agg=sel["agg"], max_ante=sel["max_ante"], name="AR_best").fit(c)
 
 
@@ -289,7 +295,7 @@ def x4_baskets(lab: Lab) -> pd.DataFrame:
     rows = []
     for variant in ("read", "pos", "five", "rel"):
         cv = lab.ctx(0, variant, sel["cap"])
-        rules = lab.rules(0, variant=variant, cap=sel["cap"], s=sel["support"])
+        rules = lab.rules(0, variant=variant, cap=sel["cap"], s=sel["support"], zmax=_zmax(sel))
         if rules is None:
             continue
         m = RulesRec(rules, beta=sel["beta"], agg=sel["agg"], max_ante=sel["max_ante"], name=f"AR_{variant}").fit(cv)
@@ -335,8 +341,7 @@ def x5_series_diversity_hybrid(lab: Lab) -> pd.DataFrame:
     # robustness of the chosen AR and hybrid over the other train/val splits
     for seed in lab.cfg["seeds"][1:]:
         cs, cs0 = lab.ctx(seed, sel.get("variant", "pos"), sel["cap"]), lab.ctx(seed)
-        rules = lab.rules(seed, variant=sel.get("variant", "pos"), cap=sel["cap"], s=sel["support"])
-        ars = RulesRec(rules, beta=sel["beta"], agg=sel["agg"], max_ante=sel["max_ante"], name="AR_best").fit(cs)
+        ars = _ar(lab, sel, cs, seed=seed)
         hs = Hybrid([(ars, 1.0), (CooccurRec(lab.cfg["cooccur"]["topk_neighbors"]).fit(cs0), hb.w_cooccur),
                      (PopularityRec().fit(cs0), hb.w_pop)], name=hb.model).fit(cs)
         for m in (ars, hs):
@@ -358,7 +363,7 @@ def interpretability(lab: Lab) -> dict:
     """[I] What do the rules say? top rules, series-internal and cross-genre shares, genre flow."""
     sel = lab.selected()
     c = lab.ctx(0, sel.get("variant", "pos"), sel["cap"])
-    rules = lab.rules(0, variant=sel.get("variant", "pos"), cap=sel["cap"], s=sel["support"])
+    rules = lab.rules(0, variant=sel.get("variant", "pos"), cap=sel["cap"], s=sel["support"], zmax=_zmax(sel))
     cat = c.catalog
     Z = series_matrix(cat)
     genre = cat.primary_genre.to_numpy()
