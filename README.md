@@ -8,6 +8,7 @@ history, and evaluate against random, popularity and co-occurrence baselines
 on held-out users.
 
 * **Week-by-week report (what was explored, cleaned and transformed):** [`docs/WEEKLY_REPORT.md`](docs/WEEKLY_REPORT.md)
+* **Weeks 1–2 in detail (design, collection, cleaning, EDA, baselines):** [`docs/WEEK1_WEEK2.md`](docs/WEEK1_WEEK2.md)
 * **Why we did every step, organised by the course's week-by-week rubric:**
   [`docs/PROJECT_LOG.md`](docs/PROJECT_LOG.md)
 * Result tables (CSV/JSON) live in `docs/results/`, figures in `docs/figures/`.
