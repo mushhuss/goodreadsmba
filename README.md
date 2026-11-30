@@ -9,6 +9,8 @@ on held-out users.
 
 * **Week-by-week report (what was explored, cleaned and transformed):** [`docs/WEEKLY_REPORT.md`](docs/WEEKLY_REPORT.md)
 * **Weeks 1–2 in detail (design, collection, cleaning, EDA, baselines):** [`docs/WEEK1_WEEK2.md`](docs/WEEK1_WEEK2.md)
+* **Week 3, Model A: "how much would I like this book?" (rating prediction, want-to-read test):** [`docs/WEEK3.md`](docs/WEEK3.md)
+* **Week 4, Model B: "what should I read next?" (advanced top-N models, ensembles, Model A + B combined):** [`docs/WEEK4.md`](docs/WEEK4.md)
 * **Why we did every step, organised by the course's week-by-week rubric:**
   [`docs/PROJECT_LOG.md`](docs/PROJECT_LOG.md)
 * Result tables (CSV/JSON) live in `docs/results/`, figures in `docs/figures/`.
@@ -28,7 +30,7 @@ pytest                                  # unit tests (synthetic data)
 ```
 
 Pipeline stages (`python -m gmba <stage>`): `ingest → metadata → inspect →
-preprocess → split → eda → x0 … x5 → interp → final → bundle`.
+preprocess → split → eda → x0 … x5 → interp → w34data → w3 → w4 → final → bundle`.
 
 | Module | Role |
 |---|---|
@@ -43,6 +45,12 @@ preprocess → split → eda → x0 … x5 → interp → final → bundle`.
 | `evaluate/` | Recall/Precision/Hit/NDCG@10, availability, coverage, novelty, bootstrap CIs |
 | `experiments.py` | X0–X5, interpretability, final test |
 | `artifacts.py` | saved model bundle + Goodreads-export recommender |
+| `w34/bookmeta.py` | data integration: Goodreads-wide rating stats, shelf tags, descriptions (raw JSON) |
+| `w34/data.py` | Weeks 3–4 groups (fit / stack / val-tune / val-report), want-to-read shelves, rating hold-outs |
+| `w34/features.py` | book feature table, shelf-tag and description embeddings |
+| `w34/rating.py` | Model A: baseline, item-kNN, MF, content-kNN, 48 engineered features, rating metrics |
+| `w34/topn.py` | Model B: item-kNN, RP3β, EASE, PureSVD, iALS, content, Model A as ranker |
+| `w34/exp_w3.py`, `w34/exp_w4.py` | Week 3 / Week 4 experiments (tuning, stacking, fusion, learning-to-rank, robustness) |
 
 ---
 

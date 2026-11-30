@@ -1,7 +1,10 @@
 """Command line: python -m gmba [--profile sample|full] <stage> [...]
 
-Stages in order: ingest inspect metadata preprocess split eda x0 x1 x2 x3 x4 x5 interp final bundle
+Stages in order: ingest inspect metadata preprocess split eda x0 x1 x2 x3 x4 x5 interp w34data w3 w4 final bundle
 `all` runs everything up to (not including) `final`.
+  w34data  Weeks 3-4 data: integrated book metadata, histories, want-to-read shelves, rating hold-outs
+  w3       Model A (rating prediction) experiments + robustness over seeds
+  w4       Model B (top-N) experiments, rank fusion, learning-to-rank + robustness over seeds
 """
 from __future__ import annotations
 
@@ -12,7 +15,7 @@ import time
 from .config import load_config
 
 PIPELINE = ["ingest", "metadata", "inspect", "preprocess", "split", "eda",
-            "x0", "x1", "x2", "x3", "x4", "x5", "interp"]
+            "x0", "x1", "x2", "x3", "x4", "x5", "interp", "w34data", "w3", "w4"]
 
 
 def run_stage(cfg: dict, stage: str, lab=None, force: bool = False):
@@ -34,6 +37,19 @@ def run_stage(cfg: dict, stage: str, lab=None, force: bool = False):
         return rep
     if stage == "eda":
         return eda.run(cfg)
+    if stage == "w34data":
+        from .w34 import bookmeta, data
+        return {"integration": bookmeta.build(cfg), **{f"s{s}": data.build(cfg, s) for s in cfg["seeds"]}}
+    if stage == "w3":
+        from .w34 import exp_w3
+        rep = exp_w3.run(cfg, cfg["seeds"][0])
+        exp_w3.robustness(cfg, cfg["seeds"][1:])
+        return rep
+    if stage == "w4":
+        from .w34 import exp_w4
+        rep = exp_w4.run(cfg, cfg["seeds"][0])
+        exp_w4.robustness(cfg, cfg["seeds"][1:])
+        return rep
     lab = lab or Lab(cfg)
     if stage in EXPERIMENTS:
         res = EXPERIMENTS[stage](lab)

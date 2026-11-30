@@ -1,0 +1,21 @@
+{
+  "seed": 1,
+  "hist_rows": 1944051,
+  "tbr_rows": 1517377,
+  "tbr_users": 17866,
+  "groups": {
+    "fit": 11840,
+    "stack": 3000,
+    "val_report": 2454,
+    "val_tune": 2381
+  },
+  "rating_holdout_users": 7284,
+  "rating_holdout_hidden": 151101,
+  "hidden_rating_dist": {
+    "1": 0.0211,
+    "2": 0.0541,
+    "3": 0.2081,
+    "4": 0.3639,
+    "5": 0.3528
+  }
+}

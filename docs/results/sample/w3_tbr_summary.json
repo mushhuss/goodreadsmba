@@ -1,0 +1,13 @@
+{
+  "users": 1998,
+  "tbr_books_scored": 17297,
+  "pred_stars_tbr": 3.992072333276268,
+  "pred_stars_matched": 3.9008430219339485,
+  "pred_stars_random": 3.901004903642171,
+  "pred_stars_hidden_read": 3.970825117481581,
+  "actual_stars_hidden_read": 3.973700199635448,
+  "p_like_tbr": 0.7241562449053703,
+  "p_like_matched": 0.6886863351222211,
+  "p_like_hidden_read": 0.7130833415926456,
+  "actual_like_hidden_read": 0.7128938460203107
+}

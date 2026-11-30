@@ -170,6 +170,8 @@ Recommenders are scored on the same sealed observed/hidden split. **Recall@10** 
 
 ## Weeks 3–4: Model improvement and evaluation
 
+> X1–X5 below tune the association-rule recommender. The second round of Weeks 3–4 work is written up separately: [WEEK3.md](WEEK3.md) covers **Model A**, rating prediction for a book the reader names, evaluated on hidden ratings and want-to-read shelves. [WEEK4.md](WEEK4.md) covers **Model B**, with EASE, item-kNN, RP3β, iALS, PureSVD, rank fusion, and a learning-to-rank re-ranker that uses Model A.
+
 ### X1: Is frequent-itemset mining feasible, and which algorithm? *[efficiency]*
 
 | What we did | Why | Alternatives | Evidence |
