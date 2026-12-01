@@ -16,7 +16,6 @@ You can get the models in two ways:
 
 ```bash
 git clone git@github.com:mushhuss/goodreadsmba.git && cd goodreadsmba
-git checkout feature/mba-pipeline            # until it is merged into main
 conda env create -f environment.yml          # creates the "gmba" environment (Python 3.12)
 conda activate gmba
 ```
