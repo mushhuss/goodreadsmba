@@ -296,7 +296,125 @@ The ingestion step (Goodreads export CSV → history with ratings) feeds both mo
 
 ---
 
-## 8. Summary: what worked, what didn't
+## 8. The data before and after, how we evaluate, and the scoreboard so far
+
+This section brings together, in one place, how each data-preparation step changed the dataset, which metrics we use and why, and every headline number so far. Figures: `src/gmba/w34/summary_figs.py` → [`w34_summary_figs.json`](results/sample/w34_summary_figs.json). Seed-0 training readers are used for the data figures, and val-report readers for the scores [S].
+
+### 8.1 The dataset before and after each change
+
+**Rows (C2–C5).** Half the raw file is "shelved only" (want to read, never read). Those rows leave the *taste* data but are kept separately as the want-to-read target. Editions of the same book are merged, so each (reader, book) pair appears once. Rating 0 means "read, unrated", not a dislike.
+
+![Rows before and after cleaning](figures/sample/w34_before_after_rows.png)
+
+| | Before (raw file) | After (cleaned) |
+|---|---|---|
+| Rows | 6.78 M | **3.38 M** (one per reader × work) |
+| Shelved only | 3.39 M (50 %) | 0 in the taste data; 1.51 M (catalog books, seed 0) kept as the want-to-read target |
+| Read, unrated | 222,739 | 220,045 (kept, counted as *read* but not *liked*) |
+| Read, 1–3★ | 0.96 M | 0.95 M |
+| Liked (4–5★) | 2.22 M | 2.20 M |
+
+**Editions → works, and the catalog threshold (C2 + E4).** Before merging, one book's likes are split across its paperback, Kindle and translated editions. 38,665 *editions* clear the "liked by ≥ 5 readers" cut, but they are only 34,913 distinct books, because several editions of the same bestseller each count separately. After merging, 38,744 *works* clear the cut, and they hold **76 % of all likes, against 69 %** before. The curve moves right: more books have enough evidence to be learnable.
+
+![Editions vs works](figures/sample/w34_before_after_editions.png)
+
+**Heavy readers (E2, mining only).** The top 1 % of readers produce **52 %** of all book pairs that association-rule mining counts. Capping each basket at the 99th percentile (733 liked books; 146 readers affected, books sampled down, nobody removed) cuts that to **24 %**. The cap applies only to rule mining. Every metric still averages over readers, so each reader counts once.
+
+![Basket cap](figures/sample/w34_before_after_baskets.png)
+
+**Rating scale (E9 → Model A's first step).** Readers use the stars differently: the spread of reader averages is 0.44★. Model A first removes each reader's and each book's bias, and learns only from what is left. The reader averages collapse to ≈ 0 (sd 0.02), and the rating spread falls from 0.97★ to 0.82★. This single step takes RMSE from 0.955 to 0.849.
+
+![Rating normalisation](figures/sample/w34_before_after_ratings.png)
+
+**Negative genre votes (C9).** 12,917 works (0.85 %) have negative genre vote counts in the raw metadata. All of them are clipped to 0 before genre shares are computed. Only **5 catalog books** are affected, so this is a correctness fix rather than one that moves results.
+
+![Negative genre votes](figures/sample/w34_before_after_genres.png)
+
+**Model B input (liked-only vs full history).** Using everything a reader has read, not just books rated ≥ 4★, gives the median reader 50 books of evidence instead of 33. This is worth +0.03 to +0.04 recall@10 for every collaborative model (§4.2).
+
+![Model inputs](figures/sample/w34_before_after_inputs.png)
+
+### 8.2 How we evaluate
+
+Both models are tested on **validation readers the models never saw**. Settings are chosen on one half of them (val-tune) and every reported number comes from the other half (val-report). The sealed test readers are untouched.
+
+**Model A: "how much would I like *this* book?"** For each validation reader we hide 20 % of their *rated* books, good and bad, and predict the stars from the rest.
+
+| Metric | What it measures | Why we use it |
+|---|---|---|
+| **RMSE** (main) / MAE | Average error in stars; RMSE punishes big misses more | The standard rating-prediction metric, and it can't be gamed by imbalance |
+| **AUC (liked)** | Chance that a book the reader liked (≥ 4★) is scored above one they didn't; 0.5 = chance | Ignores the 71 : 29 like/dislike imbalance |
+| **Concordance** | For two hidden books of the *same* reader, how often the higher-rated one is ranked first | The product question: which of *my* candidate books will I like more? |
+| **Call precision / dislike recall** | When it says "you'll like it", how often that's right; what share of the books they disliked it flags | What a user experiences, and the minority class reported separately |
+| **Brier score + calibration** | Whether "80 % likely" really happens 80 % of the time | The P(like) number is shown to users, so it has to be honest |
+| **Train vs validation RMSE** | Overfitting | |
+| **Want-to-read AUC** | Whether it ranks a reader's want-to-read books above unread books of *matched popularity* | The professor's want-to-read question |
+
+**Model B: "what should I read next?"** For each validation reader we hide 20 % of their *liked* books (the Week 2 protocol), give the model the rest, and ask for a top 10.
+
+| Metric | What it measures | Why we use it |
+|---|---|---|
+| **Recall@10** (main) | Share of the hidden liked books found in the top 10 (out of at most 10) | Directly answers "did we recommend books they went on to like?" and is comparable with the Week 2 baselines |
+| Precision@10 · Hit@10 · NDCG@10 | Hits ÷ 10 · readers with ≥ 1 hit · rewards hits near the top | Standard top-N companions |
+| **Want-to-read hit@10 / recall@50** | Whether books from the reader's *want-to-read* shelf appear | An **independent target the model never trains on**, which addresses the "unseen = wrong" problem below |
+| Coverage · popularity percentile · sequel share | How much of the catalog gets recommended · how mainstream the lists are · how many are the next book in a series they already read | Catches models that win by recommending bestsellers or obvious sequels |
+| **Recall by popularity tier** | Recall on popular (top 1 %), mid (next 19 %) and niche (bottom 80 %) hidden books | Shows *what* a model gets right |
+| Train gap · bootstrap CIs · seeds 1–2 | Overfitting · whether a difference is real · whether it holds on other splits | |
+
+**What these offline numbers can't tell us.** A recommended book the reader has never seen counts as a miss, even if they would love it. So recall@10 is a **pessimistic lower bound**. It is still a fair way to *compare* models, because all of them face the same hidden books. That is why we added the want-to-read target and the coverage and tier checks. Whether people enjoy the *new* books we surface can only be measured with real readers. A small user study (teammates export their Goodreads library, run `predict`, and rate the 10 suggestions) is the natural next step; see [RUNNING_MODELS.md](RUNNING_MODELS.md).
+
+**How we handle imbalance.** We use no class weights or resampling anywhere, deliberately:
+
+| Imbalance | Size | How it's handled |
+|---|---|---|
+| Ratings skew positive | 65 % are ≥ 4★, 7 % are 1–2★ | AUC, calibration and dislike recall instead of accuracy. P(like) is *not* reweighted, so its probabilities stay calibrated. Weak spot: low ratings are pulled up toward the reader's average. |
+| Readers' rating scales | Reader averages spread 0.44★ | Per-reader bias term (§8.1) |
+| Liked vs. not, per reader (Model B) | ≈ 10 hidden books out of ≈ 39 k | Ranking metrics, which ignore the ratio. The LTR trains on a **candidate shortlist** of ≈ 120 books per reader (21,935 positives in 362,261 rows, about 1 : 16) instead of all 39 k. |
+| Popularity | Gini 0.73; 57 % of books liked by one reader | Catalog threshold, RP3β's popularity penalty, popularity-matched negatives in the want-to-read test, tier recall |
+| Heavy readers | Top 1 % → 52 % of pairs | P99 basket cap for mining; per-reader averaging; results by history length (§4.5) |
+| Genre | Fantasy 28 %, poetry 1 % | All genres mined together (readers span a median of 7); diversity re-ranking tested in the Weeks 3–4 rule experiments |
+
+### 8.3 Scoreboard so far (val-report [S])
+
+![Scoreboard](figures/sample/w34_scoreboard.png)
+
+**Model A, rating prediction** ([details](WEEK3.md))
+
+| Model | RMSE ↓ | MAE ↓ | AUC liked ↑ | Concordance ↑ | Call precision ↑ | Dislike recall ↑ |
+|---|---|---|---|---|---|---|
+| Global mean (dummy) | 0.986 | 0.744 | 0.500 | 0.500 | 0.713 | 0.000 |
+| Book's average (single feature) | 0.955 | 0.757 | 0.633 | 0.625 | 0.721 | 0.060 |
+| + reader & book bias | 0.849 | 0.658 | 0.764 | 0.629 | 0.778 | 0.352 |
+| Item-kNN (best single) | 0.797 | 0.591 | 0.805 | 0.688 | 0.802 | 0.437 |
+| **GBM on 48 features (final)** | **0.763** | **0.573** | **0.829** | **0.722** | **0.822** | **0.515** |
+| P(like) classifier | – | – | 0.833 | 0.722 | 0.819 | 0.502 |
+
+The P(like) classifier has a Brier score of 0.143 and is well calibrated. The GBM's RMSE on seeds 1 and 2 is 0.769 and 0.767.
+
+**Model B, top-10 recommendation** ([details](#4-results-val-report))
+
+| Model | Input | Recall@10 ↑ | Precision@10 | Hit@10 | NDCG@10 | Want-to-read hit@10 | Coverage | Sequel share |
+|---|---|---|---|---|---|---|---|---|
+| Random | full | 0.001 | 0.001 | 0.6 % | 0.001 | 1.9 % | 41.7 % | 0.4 % |
+| Popularity | full | 0.095 | 0.075 | 38.2 % | 0.109 | 31.4 % | 0.1 % | 20.0 % |
+| V1 rules (Week 2) | liked | 0.253 | 0.197 | 66.5 % | 0.278 | 38.1 % | 2.0 % | 46.2 % |
+| Tuned rules (AR-best) | liked | 0.312 | 0.240 | 74.7 % | 0.328 | 36.8 % | 7.2 % | 52.4 % |
+| Tuned rules (AR-best) | full | 0.346 | 0.267 | 75.9 % | 0.367 | 43.0 % | 7.4 % | 55.3 % |
+| EASE | liked | 0.356 | 0.266 | 80.4 % | 0.367 | 49.1 % | 8.6 % | 45.0 % |
+| EASE | full | 0.397 | 0.299 | 82.0 % | 0.414 | 56.7 % | 8.4 % | 43.0 % |
+| iALS | full | 0.296 | 0.218 | 76.5 % | 0.307 | **57.5 %** | 4.8 % | 28.6 % |
+| Rank fusion | full | 0.399 | 0.303 | 82.1 % | 0.413 | 54.8 % | 8.6 % | 48.4 % |
+| **LTR + Model A (best)** | full | **0.444** | **0.339** | **83.9 %** | **0.464** | 53.5 % | **12.1 %** | 52.1 % |
+
+The LTR + Model A model beats the tuned rules by +0.097 recall@10 (95 % CI [0.089, 0.105]). EASE beats the rules by +0.045 to +0.049 on all three seeds.
+
+![Recall by popularity tier](figures/sample/w34_tier_recall.png)
+
+**What the tier chart adds:** the best overall model is also the best at finding mid-popularity and niche books. Its niche recall is 0.059, against 0.015 for EASE and 0.020 for the rules. iALS wins on want-to-read but finds almost no niche liked books (0.001). So no single number tells the whole story, which is why we report all of them.
+
+---
+
+## 9. Summary: what worked, what didn't
 
 | Idea | Result vs tuned rules (Recall@10, val-report) | Why |
 |---|---|---|
@@ -311,7 +429,7 @@ The ingestion step (Goodreads export CSV → history with ratings) feeds both mo
 | **LTR + Model A features** | ✓✓ **+0.097** (CI [0.089, 0.105]) | Learns when to trust which generator, plus author / series / evidence-strength features from Model A |
 | + Model A's predicted stars | ≈ +0.0003 | Liking ≠ choosing (Week 3) |
 
-## 9. Limitations and what's next
+## 10. Limitations and what's next
 - **One sample, one test set still sealed.** All numbers are [S] validation. Week 5 runs the full data (disk space permitting) and opens the sealed test set **once**, for the finalists: popularity, AR-best, EASE, fusion and the LTR with Model A.
 - **The want-to-read target has no time order.** Some want-to-read books may have been shelved *after* reading similar books, which we can't see. It measures association with intent, not prediction of the future.
 - **The LTR is the most complex model.** It needs four generators, Model A's feature pipeline and a GBM. EASE alone gets 89 % of its accuracy with one matrix, so we'd ship EASE first if simplicity matters.
