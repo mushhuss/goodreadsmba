@@ -418,94 +418,118 @@ def train_gap(cfg, bench, finalists, seed):
 
 
 # ---------------------------------------------------------------------------------------------
-def ltr(cfg, bench: Bench, best: dict, sel: dict, s1: R.Stage1, w3: dict, books: Books):
-    """Candidate generation (fit users) -> features incl. Model A -> GBM re-ranker trained on stack users."""
-    prep = bench.prep
+def fit_generators(cfg, prep: Prep, p_ease: dict, p_rp3: dict, p_ials: dict, sel: dict, seed: int = 0) -> dict:
+    """The LTR candidate generators, fitted on FIT users only (also what the saved bundle ships)."""
     Xfit, _ = prep.matrix("read")
+    Xpos = prep.matrix("pos")[0]
     gens = {}
-    bk = best["B3_ease"][1]
-    gens["ease"] = T.EASE(bk["lam"], bk["n_top"]).fit(Xfit if bk.get("train", "read") == "read" else prep.matrix("pos")[0])
-    br = best["B2_rp3beta"][1]
-    Xr = Xfit if br.get("train", "read") == "read" else prep.matrix("pos")[0]
-    gens["rp3"] = T.ItemKNN(T.rp3_multi(Xr, (br["alpha"],), (br["beta"],))[(br["alpha"], br["beta"])], "rp3")
-    bi = best["B5_ials"][1]
-    gens["ials"] = T.IALS(bi["f"], bi["alpha"], bi["lam"]).fit(Xfit)
-    Xvar = Xfit if sel.get("variant", "pos") == "read" else prep.matrix("pos")[0]
-    rules = ar_rules_on(Xvar, sel, cfg["paths"].runs / "mining" / f"w4_fit_s{bench.seed}", cfg)
+    gens["ease"] = T.EASE(p_ease["lam"], p_ease["n_top"]).fit(Xfit if p_ease.get("train", "read") == "read" else Xpos)
+    Xr = Xfit if p_rp3.get("train", "read") == "read" else Xpos
+    gens["rp3"] = T.ItemKNN(T.rp3_multi(Xr, (p_rp3["alpha"],), (p_rp3["beta"],))[(p_rp3["alpha"], p_rp3["beta"])], "rp3")
+    gens["ials"] = T.IALS(p_ials["f"], p_ials["alpha"], p_ials["lam"]).fit(Xfit)
+    Xvar = Xfit if sel.get("variant", "pos") == "read" else Xpos
+    rules = ar_rules_on(Xvar, sel, cfg["paths"].runs / "mining" / f"w4_fit_s{seed}", cfg)
     gens["rules"] = Legacy(RulesRec(rules, beta=sel["beta"], agg=sel["agg"], max_ante=sel["max_ante"]).fit(_Ctx(Xvar, prep.cat)), "rules")
-    pop_fit = np.asarray(prep.matrix("pos")[0].sum(axis=0)).ravel().astype(float)
-    _log("LTR generators fitted on fit users")
+    return gens
 
-    # Model A stacked learners: cross-fitted on stack users (2 folds), full fit for validation users
-    fr = pd.read_parquet(prep.dir / "w3_frame_stack.parquet")
+
+def fit_model_a(fr: pd.DataFrame, hp: dict) -> dict:
+    """Model A stacked learners: 2 cross-fit folds over stack users (for LTR training) + one on all of them."""
     from .exp_w3 import gbc, gbr
     fold = (fr.user_id.to_numpy() % 2)
     a_models = {}
     for k in (0, 1):
         d = fr[fold != k]
-        a_models[k] = (gbr(**w3["gbm"]).fit(d[R.FEATURES], d.rating), gbc(**w3["gbm"]).fit(d[R.FEATURES], d.rating >= 4))
-    a_models["all"] = (gbr(**w3["gbm"]).fit(fr[R.FEATURES], fr.rating), gbc(**w3["gbm"]).fit(fr[R.FEATURES], fr.rating >= 4))
+        a_models[k] = (gbr(**hp).fit(d[R.FEATURES], d.rating), gbc(**hp).fit(d[R.FEATURES], d.rating >= 4))
+    a_models["all"] = (gbr(**hp).fit(fr[R.FEATURES], fr.rating), gbc(**hp).fit(fr[R.FEATURES], fr.rating >= 4))
+    return a_models
 
-    def stack_users():
-        """Stack readers: input = their history minus the Week-3 hidden ratings; positives = hidden books rated >= 4."""
-        rh = prep.rh[prep.rh.user_id.isin(prep.group("stack"))]
-        users = np.sort(rh.user_id.unique())
-        hid = rh[rh.hidden]
-        hk = set(zip(hid.user_id, hid.item_idx))
-        h = prep.hist[prep.hist.user_id.isin(users)]
-        obs = h[[k not in hk for k in zip(h.user_id, h.item_idx)]]
-        eu = EvalUsers.__new__(EvalUsers)
-        eu.users = users
-        row = np.searchsorted(users, obs.user_id.to_numpy())
-        eu.X = sp.csr_matrix((np.ones(len(obs), np.float32), (row, obs.item_idx)), shape=(len(users), prep.n_items))
-        eu.R = sp.csr_matrix((obs.rating.to_numpy(np.float32), (row, obs.item_idx)), shape=eu.X.shape)
-        eu.R.eliminate_zeros()
-        eu.hidden = prep.per_user(hid[hid.rating >= 4], users)
-        eu.tbr = prep.per_user(prep.tbr[prep.tbr.user_id.isin(users)], users)
-        eu.obs = [eu.X.indices[eu.X.indptr[r]:eu.X.indptr[r + 1]] for r in range(len(users))]
-        eu._ser = None
-        return eu
+
+def stack_users(prep: Prep) -> EvalUsers:
+    """Stack readers: input = their history minus the Week-3 hidden ratings; positives = hidden books rated >= 4."""
+    rh = prep.rh[prep.rh.user_id.isin(prep.group("stack"))]
+    users = np.sort(rh.user_id.unique())
+    hid = rh[rh.hidden]
+    hk = set(zip(hid.user_id, hid.item_idx))
+    h = prep.hist[prep.hist.user_id.isin(users)]
+    obs = h[[k not in hk for k in zip(h.user_id, h.item_idx)]]
+    eu = EvalUsers.__new__(EvalUsers)
+    eu.users = users
+    row = np.searchsorted(users, obs.user_id.to_numpy())
+    eu.X = sp.csr_matrix((np.ones(len(obs), np.float32), (row, obs.item_idx)), shape=(len(users), prep.n_items))
+    eu.R = sp.csr_matrix((obs.rating.to_numpy(np.float32), (row, obs.item_idx)), shape=eu.X.shape)
+    eu.R.eliminate_zeros()
+    eu.hidden = prep.per_user(hid[hid.rating >= 4], users)
+    eu.tbr = prep.per_user(prep.tbr[prep.tbr.user_id.isin(users)], users)
+    eu.obs = [eu.X.indices[eu.X.indptr[r]:eu.X.indptr[r + 1]] for r in range(len(users))]
+    eu._ser = None
+    return eu
+
+
+def ltr_candidates(eu, gens: dict, popm, pop_fit: np.ndarray, s1: R.Stage1, a_models: dict, a_key: str):
+    """Candidate pool (top 50 of each generator + top 20 popular) with rank, Model A and Model A-output features.
+
+    eu needs .users, .X (read, binary), .R (stars), .obs and .hidden (may be empty arrays)."""
+    gl = {g: top_lists(m, eu, pop_fit)[:, :50] for g, m in gens.items()}
+    popl = top_lists(popm, eu, pop_fit)[:, :20]
+    frames = []
+    for r, u in enumerate(eu.users):
+        cand = np.unique(np.concatenate([gl[g][r] for g in gl] + [popl[r]]))
+        f = {"user_id": np.full(len(cand), u), "item_idx": cand,
+             "label": np.isin(cand, eu.hidden[r]).astype(int), "n_gens": np.zeros(len(cand))}
+        for g in gl:
+            pos = {i: j for j, i in enumerate(gl[g][r])}
+            rk = np.array([pos.get(i, 50) for i in cand], dtype=float)
+            f[f"rank_{g}"] = rk
+            f["n_gens"] += rk < 50
+        a, b = eu.R.indptr[r], eu.R.indptr[r + 1]
+        ri = dict(zip(eu.R.indices[a:b], eu.R.data[a:b]))
+        obs = eu.obs[r]
+        fu = s1.fold_in(obs, np.array([ri.get(i, 0.0) for i in obs], dtype=float))
+        f.update(s1.features(fu, cand))
+        frames.append(pd.DataFrame(f))
+    df = pd.concat(frames, ignore_index=True)
+    # Model A outputs: cross-fitted for stack users, full model for everyone else
+    df["a_stars"], df["a_plike"] = np.nan, np.nan
+    keys = (df.user_id.to_numpy() % 2) if a_key == "cross" else np.full(len(df), -1)
+    for k in ((0, 1) if a_key == "cross" else ("all",)):
+        # model k was trained on stack users of the OTHER fold, so it only scores fold-k users
+        m = (keys == k) if a_key == "cross" else np.ones(len(df), bool)
+        g, c = a_models[k]
+        df.loc[m, "a_stars"] = g.predict(df.loc[m, R.FEATURES])
+        df.loc[m, "a_plike"] = c.predict_proba(df.loc[m, R.FEATURES])[:, 1]
+    df["cand_recall_ok"] = 1
+    return df, gl
+
+
+LTR_GENS = ["ease", "rp3", "ials", "rules"]
+LTR_VARIANTS = {"B8_ltr_generators_only": [f"rank_{g}" for g in LTR_GENS] + ["n_gens", "log_pop"]}
+LTR_VARIANTS["B8_ltr_+modelA_features"] = LTR_VARIANTS["B8_ltr_generators_only"] + [c for c in R.FEATURES if c != "log_pop"]
+LTR_VARIANTS["B8_ltr_+modelA_features+predictions"] = LTR_VARIANTS["B8_ltr_+modelA_features"] + ["a_stars", "a_plike"]
+
+
+def ltr_classifier(lr: float, leaves: int) -> HistGradientBoostingClassifier:
+    return HistGradientBoostingClassifier(learning_rate=lr, max_leaf_nodes=leaves, min_samples_leaf=50,
+                                          max_iter=500, early_stopping=True, validation_fraction=0.1,
+                                          n_iter_no_change=30, random_state=0)
+
+
+def ltr(cfg, bench: Bench, best: dict, sel: dict, s1: R.Stage1, w3: dict, books: Books):
+    """Candidate generation (fit users) -> features incl. Model A -> GBM re-ranker trained on stack users."""
+    prep = bench.prep
+    gens = fit_generators(cfg, prep, best["B3_ease"][1], best["B2_rp3beta"][1], best["B5_ials"][1], sel, bench.seed)
+    pop_fit = np.asarray(prep.matrix("pos")[0].sum(axis=0)).ravel().astype(float)
+    popm = T.Popularity().fit(prep.matrix("pos")[0])
+    _log("LTR generators fitted on fit users")
+    a_models = fit_model_a(pd.read_parquet(prep.dir / "w3_frame_stack.parquet"), w3["gbm"])
 
     def candidates(eu, a_key):
-        gl = {g: top_lists(m, eu, pop_fit)[:, :50] for g, m in gens.items()}
-        popl = top_lists(T.Popularity().fit(prep.matrix("pos")[0]), eu, pop_fit)[:, :20]
-        frames = []
-        for r, u in enumerate(eu.users):
-            cand = np.unique(np.concatenate([gl[g][r] for g in gl] + [popl[r]]))
-            f = {"user_id": np.full(len(cand), u), "item_idx": cand,
-                 "label": np.isin(cand, eu.hidden[r]).astype(int), "n_gens": np.zeros(len(cand))}
-            for g in gl:
-                pos = {i: j for j, i in enumerate(gl[g][r])}
-                rk = np.array([pos.get(i, 50) for i in cand], dtype=float)
-                f[f"rank_{g}"] = rk
-                f["n_gens"] += rk < 50
-            a, b = eu.R.indptr[r], eu.R.indptr[r + 1]
-            ri = dict(zip(eu.R.indices[a:b], eu.R.data[a:b]))
-            obs = eu.obs[r]
-            fu = s1.fold_in(obs, np.array([ri.get(i, 0.0) for i in obs], dtype=float))
-            f.update(s1.features(fu, cand))
-            frames.append(pd.DataFrame(f))
-        df = pd.concat(frames, ignore_index=True)
-        # Model A outputs: cross-fitted for stack users, full model for validation users
-        df["a_stars"], df["a_plike"] = np.nan, np.nan
-        keys = (df.user_id.to_numpy() % 2) if a_key == "cross" else np.full(len(df), -1)
-        for k in ((0, 1) if a_key == "cross" else ("all",)):
-            # model k was trained on stack users of the OTHER fold, so it only scores fold-k users
-            m = (keys == k) if a_key == "cross" else np.ones(len(df), bool)
-            g, c = a_models[k]
-            df.loc[m, "a_stars"] = g.predict(df.loc[m, R.FEATURES])
-            df.loc[m, "a_plike"] = c.predict_proba(df.loc[m, R.FEATURES])[:, 1]
-        df["cand_recall_ok"] = 1
-        return df, gl
+        return ltr_candidates(eu, gens, popm, pop_fit, s1, a_models, a_key)
 
-    stack_eu = stack_users()
+    stack_eu = stack_users(prep)
     tr, _ = candidates(stack_eu, "cross")
     _log(f"LTR training rows {len(tr)}, positives {tr.label.sum()}, users {tr.user_id.nunique()}")
-    gen_feats = [f"rank_{g}" for g in gens] + ["n_gens", "log_pop"]
-    a_feats = [c for c in R.FEATURES if c != "log_pop"]
-    variants = {"B8_ltr_generators_only": gen_feats,
-                "B8_ltr_+modelA_features": gen_feats + a_feats,
-                "B8_ltr_+modelA_features+predictions": gen_feats + a_feats + ["a_stars", "a_plike"]}
+    variants = LTR_VARIANTS
     rows, out_lists = [], {}
     evs = {g: candidates(bench.users(g, "full"), "all") for g in ("val_tune", "val_report")}
     for g, (df, gl) in evs.items():
@@ -523,9 +547,7 @@ def ltr(cfg, bench: Bench, best: dict, sel: dict, s1: R.Stage1, w3: dict, books:
         hp_rows = []
         for lr in (0.05, 0.1):
             for leaves in (15, 63):
-                clf = HistGradientBoostingClassifier(learning_rate=lr, max_leaf_nodes=leaves, min_samples_leaf=50,
-                                                     max_iter=500, early_stopping=True, validation_fraction=0.1,
-                                                     n_iter_no_change=30, random_state=0).fit(tr[feats], tr.label)
+                clf = ltr_classifier(lr, leaves).fit(tr[feats], tr.label)
                 li = _rerank(clf, evs["val_tune"][0], feats, bench.users("val_tune", "full"))
                 s, _ = metrics(li, bench.users("val_tune", "full"), bench.cat, bench.Z)
                 hp_rows.append((s["recall@10"], lr, leaves, clf))

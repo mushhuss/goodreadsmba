@@ -1,0 +1,78 @@
+{
+  "rows": {
+    "raw": {
+      "shelved only (want to read)": 3387042,
+      "read, unrated": 222739,
+      "read, 1\u20133\u2605": 957599,
+      "read, 4\u20135\u2605 (liked)": 2215059
+    },
+    "clean": {
+      "shelved only (want to read)": 0,
+      "read, unrated": 220045,
+      "read, 1\u20133\u2605": 953329,
+      "read, 4\u20135\u2605 (liked)": 2203238
+    }
+  },
+  "editions": {
+    "liked_editions": 326371,
+    "liked_works": 248587,
+    "editions_ge_m": 38665,
+    "works_ge_m": 38744,
+    "distinct_works_among_editions_ge_m": 34913,
+    "likes_kept_editions": 0.6868350767103538,
+    "likes_kept_works": 0.7595143695710538
+  },
+  "baskets": {
+    "cap": 733,
+    "users_capped": 146,
+    "pair_share_top1pct_before": 0.5158238492071833,
+    "pair_share_top1pct_after": 0.2402220544513864
+  },
+  "bias": {
+    "user_mean_sd_before": 0.43904161220152355,
+    "user_mean_sd_after": 0.015481154009439432,
+    "rating_sd_before": 0.9739863929877591,
+    "residual_sd_after": 0.8221593793311479
+  },
+  "genre_neg": {
+    "works_with_negative": 12917,
+    "share": 0.00848415026476434,
+    "catalog_works_with_negative": 5
+  },
+  "inputs": {
+    "median_liked": 33.0,
+    "median_full": 50.0
+  },
+  "tiers": {
+    "popularity": {
+      "recall_head": 0.1783,
+      "recall_torso": 0.0,
+      "recall_tail": 0.0
+    },
+    "tuned rules": {
+      "recall_head": 0.3612,
+      "recall_torso": 0.1483,
+      "recall_tail": 0.0198
+    },
+    "EASE": {
+      "recall_head": 0.4316,
+      "recall_torso": 0.1542,
+      "recall_tail": 0.0147
+    },
+    "iALS": {
+      "recall_head": 0.391,
+      "recall_torso": 0.0744,
+      "recall_tail": 0.0011
+    },
+    "RP3\u03b2": {
+      "recall_head": 0.3138,
+      "recall_torso": 0.0835,
+      "recall_tail": 0.0478
+    },
+    "LTR + Model A": {
+      "recall_head": 0.41,
+      "recall_torso": 0.1954,
+      "recall_tail": 0.0594
+    }
+  }
+}

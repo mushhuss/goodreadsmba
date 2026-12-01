@@ -5,6 +5,9 @@ Stages in order: ingest inspect metadata preprocess split eda x0 x1 x2 x3 x4 x5 
   w34data  Weeks 3-4 data: integrated book metadata, histories, want-to-read shelves, rating hold-outs
   w3       Model A (rating prediction) experiments + robustness over seeds
   w4       Model B (top-N) experiments, rank fusion, learning-to-rank + robustness over seeds
+  w34save  fit and save Model A + Model B to artifacts/<profile>/model_w34 (after w3, w4)
+  w34verify  score validation readers with the saved models and compare with the reports
+Usage: python -m gmba [--profile sample] predict EXPORT.csv [--model ltr] [--book "Title"]
 """
 from __future__ import annotations
 
@@ -50,6 +53,12 @@ def run_stage(cfg: dict, stage: str, lab=None, force: bool = False):
         rep = exp_w4.run(cfg, cfg["seeds"][0])
         exp_w4.robustness(cfg, cfg["seeds"][1:])
         return rep
+    if stage == "w34save":
+        from .w34 import bundle
+        return str(bundle.save(cfg, cfg["seeds"][0]))
+    if stage == "w34verify":
+        from .w34 import bundle
+        return bundle.verify(cfg, cfg["seeds"][0])
     lab = lab or Lab(cfg)
     if stage in EXPERIMENTS:
         res = EXPERIMENTS[stage](lab)
@@ -67,17 +76,27 @@ def main(argv=None):
     ap.add_argument("--profile", default="full")
     ap.add_argument("--force", action="store_true")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for s in PIPELINE + ["final", "bundle", "all"]:
+    for s in PIPELINE + ["final", "bundle", "w34save", "w34verify", "all"]:
         sub.add_parser(s)
     r = sub.add_parser("recommend", help="recommend from a Goodreads library export CSV")
     r.add_argument("export_csv")
     r.add_argument("-k", type=int, default=10)
     r.add_argument("--no-sequels", action="store_true", help="hide books from series you already read")
+    pr = sub.add_parser("predict", help="Weeks 3-4 models: recommendations + scores from a Goodreads export CSV")
+    pr.add_argument("export_csv")
+    pr.add_argument("-k", type=int, default=10)
+    pr.add_argument("--model", default="ltr", choices=["ltr", "ease", "itemknn", "rp3", "ials", "rules", "popularity"])
+    pr.add_argument("--book", action="append", default=[], help="also score this title (repeatable)")
     args = ap.parse_args(argv)
     cfg = load_config(args.profile)
     if args.cmd == "recommend":
         from .artifacts import recommend_from_export
         for line in recommend_from_export(cfg, args.export_csv, args.k, args.no_sequels):
+            print(line)
+        return
+    if args.cmd == "predict":
+        from .w34.bundle import predict_from_export
+        for line in predict_from_export(cfg, args.export_csv, args.k, args.model, args.book):
             print(line)
         return
     stages = PIPELINE if args.cmd == "all" else [args.cmd]
