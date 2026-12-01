@@ -1,0 +1,49 @@
+# Every threshold here is justified in docs/PROJECT_LOG.md.
+seed_test: 20261123          # fixed forever: defines the reserved test users
+seeds: [0, 1, 2]             # train/val re-partitions of the non-test 80 %
+frac_test: 0.20
+frac_val: 0.25               # of the remaining 80 % -> 20 % overall
+
+duckdb:
+  memory_limit: 8GB
+  threads: 6
+
+positive:
+  min_rating: 4              # B-pos: is_read and rating >= 4
+
+catalog:
+  min_pos_users: 50          # work needs >= m positive TRAIN users to be recommendable
+
+holdout:
+  min_pos: 5                 # eval users need >= 5 in-catalog positives
+  frac_hidden: 0.20
+  train_sample_users: 20000  # train users held out for the "train metric"
+
+baskets:
+  cap_quantile: 0.99         # mining-only basket cap (items sampled down)
+
+eval:
+  k: 10
+  max_users: 30000           # fixed random subset of val users for grid experiments
+  bootstrap: 1000
+
+mining:
+  supports: [0.02, 0.01, 0.005, 0.0025, 0.001]
+  algos: [apriori, fpgrowth, eclat]
+  default_support: 0.005     # "version 1" baseline and sampling-curve support
+  timeout_s: 900             # per run; lower supports are skipped once one times out
+  min_conf: 0.05
+  sampling_fracs: [0.1, 0.25, 0.5, 1.0]
+
+ranking:
+  betas: [0.0, 0.25, 0.5, 0.75, 1.0]
+
+hybrid:
+  w_cooccur: [0.0, 0.5, 1.0]
+  w_pop: [0.0, 0.1, 0.3]
+
+mmr:
+  lams: [0.7, 0.5]
+
+cooccur:
+  topk_neighbors: 200

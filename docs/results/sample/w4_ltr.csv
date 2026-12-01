@@ -1,0 +1,6 @@
+variant,group,recall_ceiling,pool_size,lr,leaves,recall@10_tune,n_features
+candidate_pool_ceiling,val_tune,0.719891814993714,119.28485409911997,,,,
+candidate_pool_ceiling,val_report,0.7325305775592582,120.48135755258126,,,,
+B8_ltr_generators_only,,,,0.05,15.0,0.40729191939242887,6.0
+B8_ltr_+modelA_features,,,,0.05,15.0,0.44281266312299195,53.0
+B8_ltr_+modelA_features+predictions,,,,0.05,15.0,0.44465452847805786,55.0

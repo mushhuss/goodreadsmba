@@ -1,0 +1,22 @@
+{
+  "seed": 0,
+  "params": {
+    "lam_item": 10,
+    "lam_user": 1,
+    "knn_k": 40,
+    "knn_shrink": 50,
+    "mf_f": 64,
+    "mf_lam": 0.1,
+    "cnt_k": 20,
+    "extra": {
+      "cnt_kind": "shelves"
+    }
+  },
+  "gbm": {
+    "lr": 0.03,
+    "leaves": 31,
+    "l2": 1.0
+  },
+  "ridge_alpha": 10,
+  "forest_leaf": 20
+}

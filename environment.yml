@@ -1,0 +1,23 @@
+name: gmba
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - duckdb==2.0.1
+      - pyarrow==26.0.1
+      - numpy==2.5.5
+      - scipy==1.18.1
+      - pandas==3.1.1
+      - matplotlib==3.11.2
+      - pyyaml==6.0.4
+      - pyfim==6.28
+      - mlxtend==0.25.0
+      - scikit-learn==1.9.1     # Weeks 3-4 models
+      - threadpoolctl==3.8.0
+      - ipykernel==7.4.0        # notebooks/
+      - nbformat==5.11.1
+      - nbclient==0.11.0
+      - pytest==9.2.0
+      - -e .

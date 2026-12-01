@@ -1,0 +1,37 @@
+{
+  "B1_itemknn": {
+    "shrink": 10,
+    "k": 5,
+    "train": "read"
+  },
+  "B2_rp3beta": {
+    "alpha": 1.0,
+    "beta": 0.6,
+    "train": "pos"
+  },
+  "B3_ease": {
+    "lam": 100,
+    "n_top": 20000,
+    "train": "read"
+  },
+  "B4_puresvd": {
+    "k": 512,
+    "train": "read"
+  },
+  "B5_ials": {
+    "f": 128,
+    "alpha": 5,
+    "lam": 1,
+    "train": "read"
+  },
+  "B6_content": {
+    "text": "shelves"
+  },
+  "fusion_weights": {
+    "AR_best_rules": 0.5,
+    "B1_itemknn": 0.5,
+    "B2_rp3beta": 0.5,
+    "B3_ease": 1.0,
+    "B5_ials": 0.0
+  }
+}

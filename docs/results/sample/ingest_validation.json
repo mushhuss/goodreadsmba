@@ -1,0 +1,13 @@
+{
+  "book_id_map_rows": 2360650,
+  "book_id_map_rows_match_documented": true,
+  "user_id_map_rows": 876145,
+  "user_id_map_rows_match_documented": true,
+  "books_rows": 2360655,
+  "works_rows": 1521962,
+  "genres_rows": 2360655,
+  "series_rows": 400390,
+  "interactions_rows": 6782439,
+  "interactions_bytes": 21222652,
+  "sample_users_drawn": 26316
+}
