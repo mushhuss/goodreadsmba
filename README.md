@@ -14,6 +14,13 @@ on held-out users.
 * **Why we did every step, organised by the course's week-by-week rubric:**
   [`docs/PROJECT_LOG.md`](docs/PROJECT_LOG.md)
 * Result tables (CSV/JSON) live in `docs/results/`, figures in `docs/figures/`.
+* **Notebooks (charts computed from the data, with the reasoning behind each step):**
+  [`01` Weeks 1–2 EDA and baselines](notebooks/01_weeks1-2_eda_baselines.ipynb),
+  [`02` Week 3 Model A](notebooks/02_week3_model_a_rating.ipynb),
+  [`03` Week 4 Model B](notebooks/03_week4_model_b_recommend.ipynb).
+  They run on the sample profile after `python -m gmba --profile sample all w34data w3 w4`
+  (kernel: `python -m ipykernel install --user --name gmba`); 02 and 03 refit the final models live
+  (~30 s and ~2 min) and reproduce the reported numbers. Regenerate with `python notebooks/_build_notebooks.py`.
 
 ## Quick start
 
