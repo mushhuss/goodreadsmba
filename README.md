@@ -21,6 +21,13 @@ on held-out users.
   They run on the sample profile after `python -m gmba --profile sample all w34data w3 w4`
   (kernel: `python -m ipykernel install --user --name gmba`); 02 and 03 refit the final models live
   (~30 s and ~2 min) and reproduce the reported numbers. Regenerate with `python notebooks/_build_notebooks.py`.
+* **Data walkthrough notebooks (every part of the data, graphed, with the reason for each step):**
+  [`10` raw files as downloaded](notebooks/10_data_raw.ipynb) (full 228 M rows, ~3 min),
+  [`11` combined but not yet cleaned](notebooks/11_data_combined.ipynb),
+  [`12` after cleaning and transformation](notebooks/12_data_transformed.ipynb).
+  Regenerate with `python notebooks/_build_data_notebooks.py`.
+* **Presentation figures:** [`13` every chart in the deck, slide by slide](notebooks/13_presentation_figures.ipynb),
+  saved to `docs/figures/sample/deck/`. Regenerate with `python notebooks/_build_presentation_notebook.py`.
 
 ## Quick start
 
