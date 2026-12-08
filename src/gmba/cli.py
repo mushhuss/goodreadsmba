@@ -2,6 +2,10 @@
 
 Stages in order: ingest inspect metadata preprocess split eda x0 x1 x2 x3 x4 x5 interp w34data w3 w4 final bundle
 `all` runs everything up to (not including) `final`.
+  x6       popularity-penalising rule measures (conviction, cosine, Jaccard vs confidence/lift); run after x5,
+           not part of `all`, does not change selected.json
+  x7       tiered ensemble (series slot + popular/mid/niche quotas by smoothed conviction); run after x5,
+           not part of `all`, does not change selected.json
   w34data  Weeks 3-4 data: integrated book metadata, histories, want-to-read shelves, rating hold-outs
   w3       Model A (rating prediction) experiments + robustness over seeds
   w4       Model B (top-N) experiments, rank fusion, learning-to-rank + robustness over seeds
@@ -76,7 +80,7 @@ def main(argv=None):
     ap.add_argument("--profile", default="full")
     ap.add_argument("--force", action="store_true")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for s in PIPELINE + ["final", "bundle", "w34save", "w34verify", "all"]:
+    for s in PIPELINE + ["x6", "x7", "final", "bundle", "w34save", "w34verify", "all"]:
         sub.add_parser(s)
     r = sub.add_parser("recommend", help="recommend from a Goodreads library export CSV")
     r.add_argument("export_csv")

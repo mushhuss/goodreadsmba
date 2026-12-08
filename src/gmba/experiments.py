@@ -359,6 +359,121 @@ def x5_series_diversity_hybrid(lab: Lab) -> pd.DataFrame:
     return df
 
 
+MEASURE_RUNS = [  # (label, measure, beta)
+    ("confidence", "conf", 0.0), ("lift", "conf", 1.0),
+    ("conviction", "conviction", 0.0), ("cosine", "cosine", 0.0), ("jaccard", "jaccard", 0.0)]
+
+
+def x6_measures(lab: Lab) -> pd.DataFrame:
+    """[Q+I] Popularity-penalising interestingness measures as the rule score.
+
+    The rules are the selected configuration (X2-X4); only the per-rule ranking score changes.
+    confidence (no penalty) and lift (beta = 1, the strongest penalty) bracket conviction, cosine and Jaccard.
+    This is a reported comparison: selected.json is not changed, so later stages are unaffected.
+    """
+    sel = lab.selected()
+    variant = sel.get("variant", "pos")
+    c = lab.ctx(0, variant, sel["cap"])
+    rules = lab.rules(0, variant=variant, cap=sel["cap"], s=sel["support"], zmax=_zmax(sel))
+    rows = []
+    for label, measure, beta in MEASURE_RUNS:
+        for agg in ("max", "sum"):
+            m = RulesRec(rules, beta=beta, agg=agg, max_ante=sel["max_ante"], measure=measure,
+                         name=f"AR_{label}_{agg}").fit(c)
+            rows += lab.run(m, 0, measure=label, agg=agg)
+    df = lab.save("x6_measures", rows)
+    d = df[(df.split == "val") & (df.lists == "backfill")]
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), sharey=True)
+    for ax, (x, xlab) in zip(axes, (("rec_pop_percentile", "mean popularity percentile of recommendations"),
+                                    ("recall_tail", "Recall on tail books (bottom 80 % of catalog)"))):
+        for j, (label, _, _) in enumerate(MEASURE_RUNS):
+            for agg, marker in (("max", "o"), ("sum", "s")):
+                p = d[(d.measure == label) & (d["agg"] == agg)]  # d.agg is DataFrame.agg, not the column
+                ax.scatter(p[x], p[K], color=viz.SERIES[j], marker=marker, s=40,
+                           label=f"{label} ({agg})")
+        ax.set(xlabel=xlab)
+    axes[0].set(ylabel="Recall@10", title="Accuracy vs popularity of the list")
+    axes[1].set(title="Accuracy vs long-tail recall")
+    fig.legend(*axes[0].get_legend_handles_labels(), fontsize=8, ncol=5, loc="upper center",
+               bbox_to_anchor=(0.5, 0.0), frameon=False)  # below the axes: both panels are crowded at the top
+    viz.save(fig, lab.P.figures / "x6_measures.png")
+    return df
+
+
+X7_VARIANTS = [("conviction", False, False), ("conviction+series", False, True),
+               ("tiered", True, False), ("tiered+series", True, True)]   # (name, tier quotas, series slot)
+
+
+def x7_tiered(lab: Lab) -> pd.DataFrame:
+    """[Q+N] Tiered ensemble (recommend/tiered.py): series slot + popular/mid/niche quotas by conviction.
+
+    A 2x2 design separates the two ideas: tier quotas on/off x series slot on/off, on the same readers.
+    Rules get the usual observed (liked) history. The series slot and the "already read" exclusion use the
+    reader's full read history with ratings, minus the hidden books, as the recommend CLI would.
+    hit@10 counts a hit anywhere in the list; discovery hit counts slots 2-10 only, so the series slot
+    can't hide how the rule picks do. A series hit is a "gap fill" when the reader also read a later book
+    of that series (hidden at random): a time-ordered split could not produce that hit.
+    Reported comparison: selected.json is not changed.
+    """
+    from .config import META
+    from .recommend.tiered import TieredConviction, reader_histories
+    sel = lab.selected()
+    variant = sel.get("variant", "pos")
+    uw = pd.read_parquet(lab.P.processed / "user_work.parquet", columns=["user_id", "work_key", "is_read", "rating"])
+    uw = uw[uw.is_read == 1]
+    wm = pd.read_parquet(META / "works_meta.parquet", columns=["work_key", "title", "author_id"])
+    summary = []
+    for seed in lab.cfg["seeds"]:
+        c = lab.ctx(seed, variant, sel["cap"])
+        cat = c.catalog
+        rules = lab.rules(seed, variant=variant, cap=sel["cap"], s=sel["support"], zmax=_zmax(sel))
+        es = lab.es("val", seed)
+        reads = np.asarray(lab.ctx(seed, "read", False).baskets.X.sum(axis=0)).ravel()   # train readers per book
+        base = RulesRec(rules, agg="max", max_ante=sel["max_ante"], measure="conviction").fit(c)
+        models = {False: TieredConviction(base, reads, tiers=False), True: TieredConviction(base, reads, tiers=True)}
+        nxt, readers = reader_histories(uw, wm, cat, es)
+        tail = (cat.pop_tier == "tail").to_numpy()
+        rows = []
+        for obs, hid, (read, series_hist) in zip(es.observed, es.hidden, readers):
+            spick = nxt.pick(series_hist, set(read.tolist()))
+            hid_set = set(hid.tolist())
+            for name, tiers, series in X7_VARIANTS:
+                pick = spick if series else -1
+                recs, info = models[tiers].recommend(obs, read, pick, lab.k)
+                inl = np.isin(recs, hid)
+                gap = (pick >= 0 and pick in hid_set and any(
+                    nxt.item_sid.get(h) == nxt.item_sid[pick] and nxt.item_pos[h] > nxt.item_pos[pick] for h in hid))
+                rows.append({"variant": name, "hits": int(inl.sum()), "hit": float(inl.any()),
+                             "hit_disc": float(inl[1:].any()), "recall": inl.sum() / min(lab.k, len(hid)),
+                             "has_series": pick >= 0, "series_hit": pick >= 0 and pick in hid_set,
+                             "series_gap": bool(gap), "tail_hits": int((inl & tail[recs]).sum()),
+                             "n_tail": int(tail[hid].sum()), "pop_pct": float((1 - recs / len(cat)).mean()),
+                             "tier_short": info["tier_short"] > 0, "backfill": info["backfill"] > 0,
+                             "recs": recs})
+        pu = pd.DataFrame(rows)
+        base_pu = pu[pu.variant == "conviction"]
+        for name, tiers, series in X7_VARIANTS:
+            d = pu[pu.variant == name]
+            hs = d[d.has_series]
+            r = {"seed": seed, "variant": name, "n_users": len(d),
+                 "hit@10": d.hit.mean(), "discovery_hit@2-10": d.hit_disc.mean(), "recall@10": d.recall.mean(),
+                 "tail_recall": d.tail_hits.sum() / d.n_tail.sum(), "rec_pop_percentile": d.pop_pct.mean(),
+                 "coverage": len(np.unique(np.concatenate(d.recs.to_list()))) / len(cat),
+                 "series_share": d.has_series.mean() if series else np.nan,
+                 "series_slot_hit": hs.series_hit.mean() if series and len(hs) else np.nan,
+                 "series_gap_share": (hs.series_gap.sum() / hs.series_hit.sum()) if series and hs.series_hit.sum() else np.nan,
+                 "tier_short_share": d.tier_short.mean() if tiers else np.nan,
+                 "backfill_share": d.backfill.mean(),
+                 "n_recommendable": len(models[True].recommendable),
+                 "cut_popular_reads": models[True].cuts[0], "cut_niche_reads": models[True].cuts[1]}
+            if name != "conviction":
+                for col, out in (("hit", "hit@10"), ("hit_disc", "discovery_hit@2-10")):
+                    b = paired_bootstrap(d[col].to_numpy(), base_pu[col].to_numpy(), lab.cfg["eval"]["bootstrap"], seed)
+                    r[f"d_{out}"], r[f"d_{out}_lo"], r[f"d_{out}_hi"] = b["diff"], b["ci_lo"], b["ci_hi"]
+            summary.append(r)
+    return lab.save("x7_tiered", summary)
+
+
 def interpretability(lab: Lab) -> dict:
     """[I] What do the rules say? top rules, series-internal and cross-genre shares, genre flow."""
     sel = lab.selected()
@@ -456,4 +571,4 @@ def final_test(lab: Lab, force: bool = False) -> pd.DataFrame:
 
 
 EXPERIMENTS = {"x0": x0_baselines, "x1": x1_feasibility, "x2": x2_support, "x3": x3_ranking,
-               "x4": x4_baskets, "x5": x5_series_diversity_hybrid, "interp": interpretability}
+               "x4": x4_baskets, "x5": x5_series_diversity_hybrid, "x6": x6_measures, "x7": x7_tiered, "interp": interpretability}
