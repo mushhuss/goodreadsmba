@@ -7,6 +7,8 @@ Stages in order: ingest inspect metadata preprocess split eda x0 x1 x2 x3 x4 x5 
   w4       Model B (top-N) experiments, rank fusion, learning-to-rank + robustness over seeds
   w34save  fit and save Model A + Model B to artifacts/<profile>/model_w34 (after w3, w4)
   w34verify  score validation readers with the saved models and compare with the reports
+  w34final_check  dry run of w34final on val_report readers (no test data, no lock)
+  w34final  the ONE test-set run of the Weeks 3-4 finalists (Model A + Model B); locks afterwards
 Usage: python -m gmba [--profile sample] predict EXPORT.csv [--model ltr] [--book "Title"]
 """
 from __future__ import annotations
@@ -59,6 +61,12 @@ def run_stage(cfg: dict, stage: str, lab=None, force: bool = False):
     if stage == "w34verify":
         from .w34 import bundle
         return bundle.verify(cfg, cfg["seeds"][0])
+    if stage == "w34final_check":
+        from .w34 import final as w34final
+        return w34final.check(cfg, cfg["seeds"][0])
+    if stage == "w34final":
+        from .w34 import final as w34final
+        return w34final.final(cfg, cfg["seeds"][0], force)
     lab = lab or Lab(cfg)
     if stage in EXPERIMENTS:
         res = EXPERIMENTS[stage](lab)
@@ -76,7 +84,7 @@ def main(argv=None):
     ap.add_argument("--profile", default="full")
     ap.add_argument("--force", action="store_true")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for s in PIPELINE + ["final", "bundle", "w34save", "w34verify", "all"]:
+    for s in PIPELINE + ["final", "bundle", "w34save", "w34verify", "w34final_check", "w34final", "all"]:
         sub.add_parser(s)
     r = sub.add_parser("recommend", help="recommend from a Goodreads library export CSV")
     r.add_argument("export_csv")
