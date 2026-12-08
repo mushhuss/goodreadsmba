@@ -93,7 +93,10 @@ def connect(cfg: dict) -> duckdb.DuckDBPyConnection:
     con.execute(f"SET threads={cfg['duckdb']['threads']}")
     con.execute(f"SET temp_directory='{tmp}'")
     con.execute("SET preserve_insertion_order=false")
-    con.execute("SET enable_progress_bar=false")
+    try:
+        con.execute("SET enable_progress_bar=false")
+    except duckdb.Error:          # inside Jupyter without ipywidgets DuckDB refuses this setting; harmless
+        pass
     return con
 
 
