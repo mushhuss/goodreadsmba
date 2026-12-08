@@ -1,0 +1,15 @@
+{
+  "started": "2026-12-08 01:25:17",
+  "git_sha": "6ebb2689869229c4c135f7bff534780df6142cd6",
+  "selected": {
+    "support": 0.001,
+    "cap": true,
+    "beta": 0.0,
+    "agg": "max",
+    "max_ante": 1,
+    "w_cooccur": 0.0,
+    "w_pop": 0.0,
+    "variant": "read"
+  },
+  "finished": "2026-12-08 01:26:11"
+}

@@ -1,0 +1,1 @@
+../../../src/gmba/w34/bookmeta.py
