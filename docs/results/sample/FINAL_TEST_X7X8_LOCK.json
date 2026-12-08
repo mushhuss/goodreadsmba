@@ -1,0 +1,35 @@
+{
+  "started": "2026-12-08 17:26:05",
+  "git_sha": "2958c68d6d623716705a585f3f370f6f867ef3a4",
+  "selected": {
+    "support": 0.001,
+    "cap": true,
+    "beta": 0.0,
+    "agg": "max",
+    "max_ante": 1,
+    "w_cooccur": 0.0,
+    "w_pop": 0.0,
+    "variant": "read"
+  },
+  "finalists": [
+    "confidence",
+    "conviction",
+    "tiered",
+    "hybrid_max_tiered"
+  ],
+  "comparisons": [
+    [
+      "tiered",
+      "conviction"
+    ],
+    [
+      "hybrid_max_tiered",
+      "conviction"
+    ],
+    [
+      "hybrid_max_tiered",
+      "tiered"
+    ]
+  ],
+  "finished": "2026-12-08 17:26:24"
+}
